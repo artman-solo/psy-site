@@ -1,9 +1,26 @@
-// 0. Глобальные флаги
-let isManualScrolling = false; // Тот самый флаг для исправления бага подсветки
+// 0. Глобальные флаги и пути ассетов (index: "", pages/*: "../")
+let isManualScrolling = false;
+
+function assetBase() {
+    return (document.body && document.body.dataset.base) || '';
+}
+
+function assetPath(path) {
+    if (!path) return path;
+    if (/^(https?:|data:|mailto:|tel:|#)/i.test(path)) return path;
+    return assetBase() + path.replace(/^\//, '');
+}
+
+function pageUrl(fileName) {
+    const base = assetBase();
+    return base ? fileName : `pages/${fileName}`;
+}
 
 // 1. Инициализация и отправка формы (EmailJS)
 (function () {
-    emailjs.init("QTfMoRQNuslYMT_AZ"); // ЗАМЕНИТЕ НА ВАШ КЛЮЧ
+    if (typeof emailjs !== 'undefined') {
+        emailjs.init("QTfMoRQNuslYMT_AZ");
+    }
 })();
 
 const contactForm = document.getElementById('email-form');
@@ -314,20 +331,22 @@ async function initArticles() {
     if (!grid) return; // Чтобы не было ошибок, если сетки нет на странице
 
     try {
-        const response = await fetch('articles.json');
+        const response = await fetch(assetPath('articles.json'));
         const articles = await response.json();
 
         articles.forEach(article => {
             // Считаем время прочтения
             const words = article.fullText.replace(/<[^>]*>/g, '').split(/\s+/).length;
             const time = Math.ceil(words / 200);
+            const imageSrc = assetPath(article.image);
+            const audioSrc = article.audioUrl ? assetPath(article.audioUrl) : '';
 
             const card = `
                 <article onclick="openArticle('${article.id}')" 
                         class="group cursor-pointer bg-white p-5 rounded-[2rem] border border-blue-50 shadow-sm transition-all duration-300 flex flex-col h-full">
                     
                     <div class="aspect-video bg-slate-100 rounded-2xl mb-5 overflow-hidden flex-shrink-0">
-                        <img src="${article.image}" alt="${article.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                        <img src="${imageSrc}" alt="${article.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                     </div>
 
                     <div class="flex-grow">
@@ -351,9 +370,9 @@ async function initArticles() {
                             <span>Читать</span>
                         </div>
 
-                        ${article.audioUrl ? `
+                        ${audioSrc ? `
                             <button type="button" data-article-audio-id="${article.id}"
-                                    onclick="event.stopPropagation(); playAudio('${article.audioUrl}', '${article.id}')"
+                                    onclick="event.stopPropagation(); playAudio('${audioSrc}', '${article.id}')"
                                     class="article-audio-btn flex items-center gap-2 bg-blue-50 text-blue-600 px-4 py-2 rounded-full hover:bg-blue-600 hover:text-white transition-all duration-300 text-xs font-bold uppercase tracking-wider shrink-0">
                                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                                     <path d="M8 5v14l11-7z"></path>
@@ -405,12 +424,13 @@ async function initArticles() {
                 if (art.audioUrl) {
                     const slot = document.getElementById('modal-audio-slot');
                     const el = getSharedArticleAudio();
+                    const audioSrc = assetPath(art.audioUrl);
                     if (slot && el) {
-                        const target = resolvedAudioUrl(art.audioUrl);
+                        const target = resolvedAudioUrl(audioSrc);
                         const cur = el.src ? el.src : '';
                         if (cur !== target) {
                             el.pause();
-                            el.src = art.audioUrl;
+                            el.src = audioSrc;
                             window.__articleAudioActiveId = art.id;
                             document.querySelectorAll('button[data-article-audio-id]').forEach(btn => {
                                 const bid = btn.getAttribute('data-article-audio-id');
@@ -446,9 +466,11 @@ window.closeModal = () => {
     const overlay = document.getElementById('modal-overlay');
     const modalBody = document.getElementById('modal-body');
     
-    overlay.classList.add('hidden');
-    overlay.classList.remove('flex');
-    document.body.style.overflow = ''; // Возвращаем дефолтный скролл
+    if (overlay) {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+    }
+    document.body.style.overflow = '';
 
     if (modalBody) {
         modalBody.innerHTML = ''; 
@@ -536,45 +558,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// Переход к контактам
 function goToContacts() {
-    closeModal();
-    setTimeout(() => {
-        document.getElementById('contacts')?.scrollIntoView({ behavior: 'smooth' });
-    }, 200);
+    if (typeof closeModal === 'function') closeModal();
+    const contactSection = document.getElementById('contacts');
+    if (contactSection) {
+        setTimeout(() => contactSection.scrollIntoView({ behavior: 'smooth' }), 100);
+        return;
+    }
+    window.location.href = pageUrl('contacts.html');
 }
 
 // 5. Сертификаты (Бесконечная лента и Модалка)
-const certsData = [
-    { src: 'img/certs/cert0.webp' },
-    { src: 'img/certs/cert1.webp' },
-    { src: 'img/certs/cert2.webp' },
-    { src: 'img/certs/cert3.webp' },
-    { src: 'img/certs/cert4.webp' },
-    { src: 'img/certs/cert5.webp' },
-    { src: 'img/certs/cert6.webp' },
-    { src: 'img/certs/cert7.webp' },
-    { src: 'img/certs/cert8.webp' },
-    { src: 'img/certs/cert9.webp' },
-    { src: 'img/certs/cert10.webp' },
-    { src: 'img/certs/cert11.webp' },
-    { src: 'img/certs/cert12.webp' },
-    { src: 'img/certs/cert13.webp' },
-    { src: 'img/certs/cert14.webp' },
-    { src: 'img/certs/cert15.webp' },
-    { src: 'img/certs/cert16.webp' },
-    { src: 'img/certs/cert17.webp' },
-    { src: 'img/certs/cert18.webp' },
-    { src: 'img/certs/cert19.webp' },
-    { src: 'img/certs/cert20.webp' },
-    { src: 'img/certs/cert21.webp' },
-    { src: 'img/certs/cert22.webp' },
-    { src: 'img/certs/cert23.webp' },
-    { src: 'img/certs/cert24.webp' },
-    { src: 'img/certs/cert25.webp' },
-    { src: 'img/certs/cert26.webp' },
-    { src: 'img/certs/cert27.webp' }
-];
+const certsData = Array.from({ length: 28 }, (_, i) => ({ src: `img/certs/cert${i}.webp` }));
 
 let currentModalIndex = 0;
 
@@ -588,7 +583,7 @@ function initCertsMarquee() {
     track.innerHTML = doubleCerts.map((cert, index) => `
         <div class="marquee-item cursor-pointer px-3" onclick="openCertByIndex(${index % certsData.length})">
             <div style="width: 220px; height: 110px; overflow: hidden; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; position: relative;">
-                <img src="${cert.src}" 
+                <img src="${assetPath(cert.src)}" 
                      alt="Сертификат"
                      loading="lazy" 
                      style="width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important;">
@@ -608,7 +603,7 @@ function openCertByIndex(index) {
     const track = document.getElementById('certs-track');
 
     if (modal && img) {
-        img.src = certsData[currentModalIndex].src;
+        img.src = assetPath(certsData[currentModalIndex].src);
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         document.body.style.overflow = 'hidden';
@@ -638,7 +633,7 @@ function changeModalImg(step, event) {
 
     setTimeout(() => {
         currentModalIndex = (currentModalIndex + step + certsData.length) % certsData.length;
-        img.src = certsData[currentModalIndex].src;
+        img.src = assetPath(certsData[currentModalIndex].src);
         img.style.opacity = '1';
     }, 200);
 }
@@ -714,74 +709,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-function goToContacts() {
-    // 1. Сначала закрываем модалку (вызываем твою готовую функцию)
-    closeModal();
-
-    // 2. Небольшая задержка, чтобы браузер успел вернуть скролл (overflow: auto)
-    setTimeout(() => {
-        const contactSection = document.getElementById('contacts'); // Убедись, что у блока контактов есть id="contacts"
-        if (contactSection) {
-            contactSection.scrollIntoView({ behavior: 'smooth' });
-        }
-    }, 100); // 100 миллисекунд хватит
-}
-
-// Автоматическая подсветка активной ссылки меню при скролле и клике
+// Активный пункт меню по текущему URL (мультистраничный сайт)
 document.addEventListener('DOMContentLoaded', () => {
-    const sections = document.querySelectorAll('section[id]');
-    const navLinks = document.querySelectorAll('.nav-link, #btn-nav-book, #btn-hero-book, #btn-hero-services');
-    let isManualScrolling = false; // Флаг, чтобы не сбивать подсветку при ручном переходе
-
-    // Настройки для IntersectionObserver
-    const observerOptions = {
-        root: null,
-        rootMargin: '-20% 0px -70% 0px',
-        threshold: 0,
-    };
-
-    // Observer следит за секциями и подсвечивает соответствующую nav-link
-    const observer = new IntersectionObserver((entries) => {
-        if (isManualScrolling) return;
-    
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                const id = entry.target.getAttribute('id');
-                
-                navLinks.forEach(link => {
-                    // ПРОВЕРКА: Если у ссылки НЕТ id кнопки записи, только тогда вешаем активный класс
-                    if (link.id !== 'btn-nav-book') {
-                        const isTarget = link.getAttribute('href') === `#${id}`;
-                        link.classList.toggle('nav-link-active', isTarget);
-                    }
-                });
-            }
-        });
-    }, observerOptions);
-
-    // Навешиваем observer на каждую секцию
-    sections.forEach(section => observer.observe(section));
-
-    // Обработчик клика по ссылке меню — вручную подсвечиваем
-    navLinks.forEach(link => {
-        link.addEventListener('click', () => {
-            isManualScrolling = true;
-
-            // Снимаем выделение у всех, выделяем кликнутую
-            navLinks.forEach(l => l.classList.remove('nav-link-active'));
-            link.classList.add('nav-link-active');
-
-            // Через 1 сек разблокируем автоматическую подсветку (scrollIntoView и скролл успеют пройти)
-            setTimeout(() => {
-                isManualScrolling = false;
-            }, 1000);
-        });
-    });
-
-    // Если прокручено вверх совсем, убираем подсветку
-    window.addEventListener('scroll', () => {
-        if (window.scrollY < 100 && !isManualScrolling) {
-            navLinks.forEach(link => link.classList.remove('nav-link-active'));
-        }
+    const path = window.location.pathname;
+    const file = path.split('/').pop() || 'index.html';
+    document.querySelectorAll('.nav-link[data-nav]').forEach(link => {
+        const key = link.getAttribute('data-nav');
+        const expected = `${key}.html`;
+        const isActive = file === expected || path.includes(`/pages/${expected}`);
+        link.classList.toggle('nav-link-active', isActive);
     });
 });
