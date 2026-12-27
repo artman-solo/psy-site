@@ -103,7 +103,7 @@ h1, h2, h3, .font-serif, .logo-font {
 }
 .carousel-dot[aria-current="true"]::before {
     width: 24px;
-    background-color: #0f172a;
+    background-color: #475569; /* как неактивные пункты меню */
 }
 
 /* --- АНИМАЦИЯ ПОЯВЛЕНИЯ (Для экрана успеха и модалок) --- */
