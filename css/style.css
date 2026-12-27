@@ -88,6 +88,24 @@ h1, h2, h3, .font-serif, .logo-font {
 @media (min-width: 768px) { .review-card { min-width: 50%; } }     /* Два отзыва на планшетах */
 @media (min-width: 1024px) { .review-card { min-width: 33.333%; } } /* Три отзыва на десктопах */
 
+.carousel-container { touch-action: pan-y; } /* Горизонтальный свайп листает отзывы */
+.carousel-dot {
+    padding: 10px 6px; /* Увеличивает область нажатия */
+}
+.carousel-dot::before {
+    content: "";
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background-color: #cbd5e1;
+    transition: width 0.3s ease, background-color 0.3s ease;
+}
+.carousel-dot[aria-current="true"]::before {
+    width: 24px;
+    background-color: #475569; /* как неактивные пункты меню */
+}
+
 /* --- АНИМАЦИЯ ПОЯВЛЕНИЯ (Для экрана успеха и модалок) --- */
 @keyframes fadeIn {
     from { 
