@@ -19,12 +19,13 @@ if (contactForm) {
 
         emailjs.sendForm('service_f38c7mr', 'template_i7r0e5h', this) // ЗАМЕНИТЕ НА ВАШИ ID
             .then(() => {
-                // --- ДОБАВЛЯЕМ ДЛЯ АНАЛИТИКИ ---
-                window.dataLayer = window.dataLayer || [];
-                window.dataLayer.push({
-                    'event': 'form_lead_sent',
-                    'form_name': 'contact_form'
-                });
+                // Событие отправляем, только если посетитель согласился на аналитику
+                if (window.siteAnalytics?.isLoaded()) {
+                    window.dataLayer.push({
+                        'event': 'form_lead_sent',
+                        'form_name': 'contact_form'
+                    });
+                }
                 
                 // Показываем экран успеха
                 if (success) {
@@ -46,7 +47,8 @@ if (contactForm) {
                 }, 5000);
             })
             .catch((error) => {
-                alert("Ошибка при отправке.");
+                console.error('Ошибка EmailJS:', error?.status, error?.text || error);
+                alert("Не удалось отправить запрос. Напишите, пожалуйста, на natalia@natalia-silina.com или в Telegram: @NataliaSilina_psy");
                 btn.disabled = false;
                 btn.innerText = "Отправить запрос";
             });
@@ -97,6 +99,23 @@ if (track && container) {
     let autoScrollInterval = null;
     let isMouseOver = false;
 
+    // Точки: показывают текущий отзыв и позволяют перейти к нему
+    const dotsBox = document.getElementById('carouselDots');
+    const dots = cards.map((_, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'carousel-dot';
+        dot.setAttribute('aria-label', `Отзыв ${i + 1} из ${cards.length}`);
+        dot.onclick = () => {
+            if (isMoving) return;
+            index = i;
+            updatePosition();
+            restartAutoScroll();
+        };
+        dotsBox?.appendChild(dot);
+        return dot;
+    });
+
     const getVisibleCards = () => {
         if (window.innerWidth >= 1024) return 3;
         if (window.innerWidth >= 768) return 2;
@@ -106,6 +125,10 @@ if (track && container) {
     const updatePosition = (smooth = true) => {
         track.style.transition = smooth ? 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)' : 'none';
         track.style.transform = `translateX(-${index * (100 / getVisibleCards())}%)`;
+        dots.forEach((dot, i) => {
+            if (i === index % cards.length) dot.setAttribute('aria-current', 'true');
+            else dot.removeAttribute('aria-current');
+        });
     };
 
     const handleNext = () => {
@@ -124,26 +147,23 @@ if (track && container) {
         }
     };
 
-    if (nextBtn) nextBtn.onclick = handleNext;
-    if (prevBtn) {
-        prevBtn.onclick = () => {
-            if (isMoving) return;
-            isMoving = true;
-            if (index <= 0) {
-                index = cards.length;
-                updatePosition(false);
-                setTimeout(() => {
-                    index--;
-                    updatePosition(true);
-                    setTimeout(() => { isMoving = false; }, 600);
-                }, 10);
-            } else {
+    const handlePrev = () => {
+        if (isMoving) return;
+        isMoving = true;
+        if (index <= 0) {
+            index = cards.length;
+            updatePosition(false);
+            setTimeout(() => {
                 index--;
-                updatePosition();
+                updatePosition(true);
                 setTimeout(() => { isMoving = false; }, 600);
-            }
-        };
-    }
+            }, 10);
+        } else {
+            index--;
+            updatePosition();
+            setTimeout(() => { isMoving = false; }, 600);
+        }
+    };
 
     const startAutoScroll = (delay) => {
         stopAutoScroll();
@@ -158,8 +178,34 @@ if (track && container) {
         autoScrollInterval = null;
     };
 
-    container.onmouseenter = () => { isMouseOver = true; };
-    container.onmouseleave = () => { isMouseOver = false; };
+    // После действия посетителя даём время дочитать отзыв
+    const restartAutoScroll = () => startAutoScroll(10000);
+
+    if (nextBtn) nextBtn.onclick = () => { handleNext(); restartAutoScroll(); };
+    if (prevBtn) prevBtn.onclick = () => { handlePrev(); restartAutoScroll(); };
+
+    const hoverArea = document.getElementById('carouselWrap') || container;
+    hoverArea.onmouseenter = () => { isMouseOver = true; };
+    hoverArea.onmouseleave = () => { isMouseOver = false; };
+
+    // Свайп на телефоне и планшете
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    container.addEventListener('touchstart', e => {
+        swipeStartX = e.changedTouches[0].clientX;
+        swipeStartY = e.changedTouches[0].clientY;
+        stopAutoScroll();
+    }, { passive: true });
+    container.addEventListener('touchend', e => {
+        const dx = e.changedTouches[0].clientX - swipeStartX;
+        const dy = e.changedTouches[0].clientY - swipeStartY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+            if (dx < 0) handleNext();
+            else handlePrev();
+        }
+        restartAutoScroll();
+    }, { passive: true });
+    container.addEventListener('touchcancel', restartAutoScroll, { passive: true });
 
     const observer = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
@@ -168,6 +214,7 @@ if (track && container) {
         });
     }, { threshold: 0.5 });
 
+    updatePosition(false);
     observer.observe(container);
     window.addEventListener('resize', () => { index = 0; updatePosition(false); });
 }
@@ -660,6 +707,19 @@ function handleSwipe() {
     }
 }
 
+// Удаляет cookie Google Analytics после отказа
+function clearAnalyticsCookies() {
+    const host = window.location.hostname;
+    const rootDomain = host.split('.').slice(-2).join('.');
+    document.cookie.split(';').forEach(item => {
+        const name = item.split('=')[0].trim();
+        if (!/^(_ga|_gid|_gat|_gcl)/.test(name)) return;
+        ['', `; domain=${host}`, `; domain=.${rootDomain}`].forEach(domain => {
+            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
+        });
+    });
+}
+
 // 6. Единая инициализация (Android & iOS)
 document.addEventListener('DOMContentLoaded', () => {
     // 6.1 Запуск ленты сертификатов
@@ -689,19 +749,53 @@ document.addEventListener('DOMContentLoaded', () => {
         modalImg.ondragstart = () => false;
     }
 
-    // 6.3 Логика баннера Cookies
+    // 6.3 Согласие на cookie: аналитика включается только после «Разрешить»
     const banner = document.getElementById('cookie-banner');
     const acceptBtn = document.getElementById('accept-cookies');
-    if (banner && acceptBtn) {
-        if (!localStorage.getItem('cookiesAccepted')) {
+    const declineBtn = document.getElementById('decline-cookies');
+    const settingsBtn = document.getElementById('cookie-settings');
+    if (banner && acceptBtn && declineBtn && window.siteAnalytics) {
+        const toggleBanner = (isVisible) => {
+            banner.classList.toggle('translate-y-full', !isVisible);
+            banner.inert = !isVisible;
+        };
+
+        // На телефоне ждём прокрутки, чтобы баннер не закрывал кнопку записи на первом экране
+        const heroBookBtn = document.getElementById('btn-hero-book');
+        const showWhenButtonIsClear = () => {
+            const isCovered = heroBookBtn
+                && heroBookBtn.getBoundingClientRect().bottom > window.innerHeight - banner.offsetHeight;
+            if (isCovered) return;
+            window.removeEventListener('scroll', showWhenButtonIsClear);
+            if (!window.siteAnalytics.getConsent()) toggleBanner(true);
+        };
+
+        if (!window.siteAnalytics.getConsent()) {
             setTimeout(() => {
-                banner.classList.remove('translate-y-full');
+                window.addEventListener('scroll', showWhenButtonIsClear, { passive: true });
+                showWhenButtonIsClear();
             }, 1000);
         }
-        acceptBtn.onclick = function () {
-            localStorage.setItem('cookiesAccepted', 'true');
-            banner.classList.add('translate-y-full');
+
+        acceptBtn.onclick = () => {
+            window.siteAnalytics.setConsent('granted');
+            toggleBanner(false);
         };
+
+        declineBtn.onclick = () => {
+            window.siteAnalytics.setConsent('denied');
+            toggleBanner(false);
+            clearAnalyticsCookies();
+            // Уже загруженный GTM можно остановить только перезагрузкой страницы
+            if (window.siteAnalytics.isLoaded()) window.location.reload();
+        };
+
+        if (settingsBtn) {
+            settingsBtn.onclick = () => {
+                toggleBanner(true);
+                declineBtn.focus();
+            };
+        }
     }
 
     // 8. Автоматический расчет опыта (мгновенное отображение)
