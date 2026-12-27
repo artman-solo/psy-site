@@ -103,7 +103,7 @@ h1, h2, h3, .font-serif, .logo-font {
 }
 .carousel-dot[aria-current="true"]::before {
     width: 24px;
-    background-color: #2563eb;
+    background-color: #0f172a;
 }
 
 /* --- АНИМАЦИЯ ПОЯВЛЕНИЯ (Для экрана успеха и модалок) --- */
