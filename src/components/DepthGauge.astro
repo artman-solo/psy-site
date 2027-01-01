@@ -1,0 +1,42 @@
+---
+// Глубиномер у левого края: берёт глубину из data-depth секций и меняет её при прокрутке
+---
+<div id="depth-gauge" aria-hidden="true"><span>0 м</span></div>
+
+<script>
+  const gauge = document.getElementById('depth-gauge')!;
+  const label = gauge.querySelector('span')!;
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-depth]')];
+  let isQueued = false;
+
+  const update = () => {
+    isQueued = false;
+    const line = window.innerHeight * 0.5;
+    const points = sections.map((el) => ({ top: el.getBoundingClientRect().top, depth: Number(el.dataset.depth) }));
+    const next = points.findIndex((point) => point.top > line);
+    let depth = points.at(-1)!.depth;
+    if (next === 0) depth = 0;
+    else if (next > 0) {
+      const [from, to] = [points[next - 1], points[next]];
+      depth = from.depth + (to.depth - from.depth) * (line - from.top) / (to.top - from.top);
+    }
+    const isAtSurface = window.scrollY < 10;
+    label.textContent = isAtSurface || Math.round(depth) === 0 ? '0 м' : `−${Math.round(depth)} м`;
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    gauge.style.setProperty('--progress', String(max > 0 ? window.scrollY / max : 0));
+  };
+  const queue = () => {
+    if (isQueued) return;
+    isQueued = true;
+    requestAnimationFrame(update);
+  };
+  window.addEventListener('scroll', queue, { passive: true });
+  window.addEventListener('resize', queue);
+  update();
+</script>
+
+<style>
+  div { position: fixed; left: 18px; top: 130px; bottom: 60px; z-index: 10; width: 12px; border-left: 1px solid rgba(246, 238, 220, .7); background: repeating-linear-gradient(rgba(246, 238, 220, .7) 0 1px, transparent 1px 34px); }
+  span { position: absolute; left: -6px; top: calc(var(--progress, 0) * 100%); padding: 2px 9px; border-radius: 999px; background: var(--c-ink); color: var(--c-cream); font-family: var(--f-caps); font-size: 12px; line-height: 1.5; white-space: nowrap; transform: translateY(-50%); box-shadow: 0 0 0 1px rgba(246, 238, 220, .35); }
+  @media (max-width: 1320px) { div { display: none; } }
+</style>

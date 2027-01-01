@@ -1,0 +1,73 @@
+---
+import { reviews } from '../data/home.js';
+---
+<div class="reviews" id="reviews-carousel" role="region" aria-label="Отзывы клиентов" tabindex="0">
+  {reviews.map((review) => (
+    <figure class="glass">
+      <span class="quote" aria-hidden="true">“</span>
+      <blockquote>{review.text}</blockquote>
+      <figcaption>— {review.name}</figcaption>
+    </figure>
+  ))}
+</div>
+<div class="controls">
+  <button type="button" class="arrow" id="review-prev" aria-label="Предыдущий отзыв">←</button>
+  <div id="review-dots">
+    {reviews.map((review, i) => <button type="button" class="dot" aria-label={`Отзыв ${i + 1}: ${review.name}`} />)}
+  </div>
+  <button type="button" class="arrow" id="review-next" aria-label="Следующий отзыв">→</button>
+</div>
+
+<script>
+  const track = document.getElementById('reviews-carousel')!;
+  const cards = [...track.children] as HTMLElement[];
+  const dots = [...document.querySelectorAll<HTMLButtonElement>('#review-dots .dot')];
+  const prev = document.getElementById('review-prev') as HTMLButtonElement;
+  const next = document.getElementById('review-next') as HTMLButtonElement;
+
+  const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+  const lastIndex = () => Math.max(0, Math.round((track.scrollWidth - track.clientWidth) / step()));
+  const current = () => Math.min(lastIndex(), Math.round(track.scrollLeft / step()));
+  const goTo = (index: number) => track.scrollTo({ left: index * step() });
+
+  const update = () => {
+    const index = current();
+    const last = lastIndex();
+    dots.forEach((dot, i) => {
+      dot.hidden = i > last;
+      if (i === index) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
+    });
+    prev.disabled = index === 0;
+    next.disabled = index === last;
+  };
+
+  dots.forEach((dot, i) => dot.addEventListener('click', () => goTo(i)));
+  prev.addEventListener('click', () => goTo(current() - 1));
+  next.addEventListener('click', () => goTo(current() + 1));
+  track.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+</script>
+
+<style>
+  .reviews { position: relative; display: flex; gap: 24px; margin-top: 40px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; border-radius: 28px; }
+  .reviews::-webkit-scrollbar { display: none; }
+  figure { flex: 0 0 calc((100% - 24px) / 2); display: flex; flex-direction: column; padding: 34px 38px; scroll-snap-align: start; }
+  .quote { height: 44px; font-family: var(--f-title); font-size: 84px; line-height: .9; color: var(--c-sand); }
+  blockquote { flex: 1; margin-bottom: 24px; color: #F0F4F7; }
+  figcaption { font-family: var(--f-caps); font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-sand); }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 24px; }
+  #review-dots { display: flex; }
+  .dot { display: grid; place-items: center; min-width: 24px; height: 44px; padding: 0 5px; border: 0; background: none; }
+  .dot[hidden] { display: none; }
+  .dot::before { content: ""; width: 10px; height: 10px; border-radius: 999px; background: rgba(246, 238, 220, .4); transition: width .3s, background-color .3s; }
+  .dot[aria-current]::before { width: 28px; background: var(--c-sand); }
+  .arrow { width: 50px; height: 50px; padding: 0; border: 1px solid rgba(246, 238, 220, .4); border-radius: 50%; background: rgba(6, 25, 46, .35); font-family: var(--f-caps); font-size: 20px; transition: opacity .25s, background-color .25s; }
+  .arrow:hover { background: rgba(246, 238, 220, .15); }
+  .arrow:disabled { opacity: .35; cursor: default; }
+  @media (max-width: 760px) {
+    figure { flex-basis: 100%; padding: 26px 24px; }
+    .arrow { display: none; }
+  }
+</style>
