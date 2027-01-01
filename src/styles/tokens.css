@@ -16,16 +16,12 @@
   --f-caps: 'Jost', Arial, sans-serif;
   --f-text: 'Source Serif 4', Georgia, serif;
 
-  /* Фон от поверхности ко дну: секция занимает отрезок между соседними цветами */
-  --d0: #A9CDE3;
-  --d1: #86B5D4;
-  --d2: #2E7099;
-  --d3: #12557C;
-  --d4: #0A3A5E;
-  --d5: #082A47;
-  --d6: #061D33;
-  --d7: #051729;
-  --d8: #04121F;
+  /* Вода: от глубины к берегу */
+  --sea-deep: #10506C;
+  --sea-mid: #176B86;
+  --sea-shallow: #2E8FA3;
+  --sand: #F1E3CA;
+  --night: #0C2B44;
 
   --gutter: clamp(20px, 5.5vw, 80px);
 }

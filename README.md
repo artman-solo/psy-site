@@ -5,8 +5,8 @@
 ## Где что лежит
 * `src/data/` — тексты, меню, контакты
 * `src/styles/tokens.css` — цвета, шрифты, фон по глубине
-* `src/assets/visual/` — иллюстрации
-* `src/components/HeroScene.astro` — рисунок первого экрана
+* `src/components/Dive.astro` — первая сцена с погружением
+* `src/scripts/dive.js`, `figure.js` — рисунок сцены и позы девушки
 * `src/pages/` — страницы в новом дизайне
 * `public/` — статьи, аудио, картинки и ещё не переделанные страницы, отдаются как есть
 
