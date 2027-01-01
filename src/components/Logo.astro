@@ -1,0 +1,12 @@
+---
+interface Props { light?: boolean; size?: number }
+const { light = false, size = 50 } = Astro.props;
+const line = light ? '#F6EEDC' : '#0F2A4A';
+const water = light ? '#8DB6D6' : '#2E6F7E';
+---
+<svg width={size} height={size} viewBox="0 0 120 120" fill="none" stroke={line} stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M28 108V52a32 32 0 0 1 64 0v56" />
+  <circle cx="60" cy="42" r="9" fill={light ? '#E2CDA3' : '#C4472E'} stroke="none" />
+  <path d="M28 66c8-4 12-4 16 0s10 4 16 0 10-4 16 0 10 4 16 0" stroke={water} />
+  <path d="M60 90a3 3 0 0 1 6 0a6 6 0 0 1-12 0a9 9 0 0 1 18 0a12 12 0 0 1-24 0a15 15 0 0 1 30 0" stroke={water} />
+</svg>

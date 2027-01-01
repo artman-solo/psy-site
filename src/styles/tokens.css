@@ -1,0 +1,31 @@
+/* Цвета, шрифты и глубина фона. Меняем оформление здесь, а не в компонентах */
+:root {
+  --c-ink: #0F2A4A;
+  --c-ink-soft: #34495F;
+  --c-teal: #1F5A68;
+  --c-sky: #8DB6D6;
+  --c-cream: #F6EEDC;
+  --c-mist: #D5E2EC;
+  --c-sand: #E2CDA3;
+  --c-gold: #C08A3E;
+  --c-deep-teal: #2E6F7E;
+  --c-accent: #C4472E;
+  --c-paper: rgba(250, 246, 236, .92);
+
+  --f-title: 'Cormorant Garamond', Georgia, serif;
+  --f-caps: 'Jost', Arial, sans-serif;
+  --f-text: 'Source Serif 4', Georgia, serif;
+
+  /* Фон от поверхности ко дну: секция занимает отрезок между соседними цветами */
+  --d0: #A9CDE3;
+  --d1: #86B5D4;
+  --d2: #2E7099;
+  --d3: #12557C;
+  --d4: #0A3A5E;
+  --d5: #082A47;
+  --d6: #061D33;
+  --d7: #051729;
+  --d8: #04121F;
+
+  --gutter: clamp(20px, 5.5vw, 80px);
+}

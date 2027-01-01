@@ -1,0 +1,75 @@
+<div id="cookie-banner" inert>
+  <p>Можно включить cookie для статистики сайта? <a href="/privacy-policy.html">Подробнее</a></p>
+  <div>
+    <button type="button" class="btn btn-light" id="decline-cookies">Отклонить</button>
+    <button type="button" class="btn btn-light" id="accept-cookies">Разрешить</button>
+  </div>
+</div>
+
+<script>
+  // Согласие хранит и применяет /js/analytics.js, здесь только показ баннера
+  const analytics = (window as any).siteAnalytics;
+  const banner = document.getElementById('cookie-banner')!;
+  const decline = document.getElementById('decline-cookies')!;
+  const heroButton = document.getElementById('btn-hero-book');
+
+  const toggleBanner = (isVisible: boolean) => {
+    banner.classList.toggle('is-visible', isVisible);
+    banner.inert = !isVisible;
+  };
+
+  // Ждём прокрутки, если баннер закрыл бы кнопку записи на первом экране
+  const showWhenButtonIsClear = () => {
+    const isCovered = heroButton && heroButton.getBoundingClientRect().bottom > window.innerHeight - banner.offsetHeight - 24;
+    if (isCovered) return;
+    window.removeEventListener('scroll', showWhenButtonIsClear);
+    if (!analytics.getConsent()) toggleBanner(true);
+  };
+
+  const clearAnalyticsCookies = () => {
+    const host = window.location.hostname;
+    const rootDomain = host.split('.').slice(-2).join('.');
+    document.cookie.split(';').forEach((item) => {
+      const name = item.split('=')[0].trim();
+      if (!/^(_ga|_gid|_gat|_gcl)/.test(name)) return;
+      ['', `; domain=${host}`, `; domain=.${rootDomain}`].forEach((domain) => {
+        document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
+      });
+    });
+  };
+
+  if (!analytics.getConsent()) {
+    setTimeout(() => {
+      window.addEventListener('scroll', showWhenButtonIsClear, { passive: true });
+      showWhenButtonIsClear();
+    }, 1000);
+  }
+
+  document.getElementById('accept-cookies')!.addEventListener('click', () => {
+    analytics.setConsent('granted');
+    toggleBanner(false);
+  });
+  decline.addEventListener('click', () => {
+    analytics.setConsent('denied');
+    toggleBanner(false);
+    clearAnalyticsCookies();
+    // Уже загруженный GTM можно остановить только перезагрузкой страницы
+    if (analytics.isLoaded()) window.location.reload();
+  });
+  document.getElementById('cookie-settings')?.addEventListener('click', () => {
+    toggleBanner(true);
+    decline.focus();
+  });
+</script>
+
+<style>
+  #cookie-banner { position: fixed; inset: auto 12px 12px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; max-width: 900px; margin: 0 auto; padding: 16px 20px; border: 1px solid rgba(246, 238, 220, .25); border-radius: 22px; background: #0A2540; color: var(--c-cream); font-size: 16px; line-height: 1.4; visibility: hidden; transform: translateY(calc(100% + 24px)); transition: transform .4s, visibility .4s; }
+  #cookie-banner.is-visible { visibility: visible; transform: none; }
+  a { text-decoration: underline; text-underline-offset: 3px; }
+  div div { display: flex; gap: 10px; }
+  .btn { min-height: 44px; padding: 6px 20px; letter-spacing: .08em; }
+  @media (max-width: 760px) {
+    div div { width: 100%; }
+    .btn { flex: 1; }
+  }
+</style>

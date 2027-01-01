@@ -9,3 +9,7 @@ Thumbs.db
 
 # Если в будущем появятся зависимости (node_modules), они не попадут в облако
 node_modules/
+
+# Сборка
+dist/
+.astro/

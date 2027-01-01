@@ -1,0 +1,45 @@
+---
+import Logo from './Logo.astro';
+import { nav, contacts } from '../data/site.js';
+---
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div class="about">
+        <p class="brand"><Logo light size={54} /> Наталья Силина</p>
+        <p>Бережная психологическая помощь для тех, кто находится в поиске себя или проходит через сложные жизненные этапы.</p>
+      </div>
+      <nav aria-label="Навигация в подвале">
+        <p class="title">Навигация</p>
+        {nav.map((item) => <a href={item.href}>{item.label}</a>)}
+      </nav>
+      <div>
+        <p class="title">Связаться</p>
+        <a href={contacts.page}>Записаться на сессию</a>
+        <a href={`mailto:${contacts.email}`}>{contacts.email}</a>
+        <a href={contacts.telegram} target="_blank" rel="noopener">Telegram</a>
+        <a href={contacts.whatsapp} target="_blank" rel="noopener">WhatsApp</a>
+        <p class="hours">{contacts.hours}</p>
+      </div>
+    </div>
+    <div class="bottom">
+      <span>© {new Date().getFullYear()} Наталья Силина. Все права защищены.</span>
+      <a href="/privacy-policy.html">Политика конфиденциальности / Privacy Policy</a>
+      <button type="button" id="cookie-settings">Настройки cookie</button>
+    </div>
+  </div>
+</footer>
+
+<style>
+  footer { padding: 72px var(--gutter) 32px; background: var(--d8); color: var(--c-cream); font-family: var(--f-caps); font-size: 16px; }
+  .cols { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 40px 72px; padding-bottom: 40px; border-bottom: 1px solid rgba(246, 238, 220, .18); }
+  .about { flex: 1 1 320px; max-width: 420px; font-family: var(--f-text); font-size: 17px; color: var(--c-mist); }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; font-family: var(--f-title); font-size: 32px; line-height: 1; color: var(--c-cream); }
+  .title { margin-bottom: 10px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--c-sky); }
+  .cols a { display: block; padding: 7px 0; }
+  a:hover, button:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .hours { margin-top: 8px; font-size: 15px; color: var(--c-mist); }
+  .bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; padding-top: 20px; font-size: 14px; color: var(--c-sky); }
+  .bottom > * { padding: 8px 0; }
+  button { border: 0; background: none; }
+</style>
