@@ -8,16 +8,18 @@ const random = (seed) => {
   return value - Math.floor(value);
 };
 
-const ENTRY = 0.27; // момент входа в воду
-const FLOOR = 3.98; // глубина дна в высотах экрана
+const ENTRY = 0.115; // момент входа в воду
+const LEAP = 0.24; // доля прыжка, на которой девушка отрывается от скалы
+const RETURN_DELAY = 3; // секунд у верхнего края, прежде чем девушка вернётся на скалу
+const FLOOR = 5.38; // глубина дна в высотах экрана
 
 // Граница воды на экране, в долях высоты: меньше нуля — камера целиком под водой
-const waterline = [[0, 0.9], [0.09, 0.88], [ENTRY, 0.46], [0.4, -0.2], [0.58, -1.2], [0.74, -2.15], [0.93, -3.2], [1, -3.2]];
+const waterline = [[0, 0.9], [0.03, 0.85], [ENTRY, 0.46], [0.175, -0.2], [0.3, -1.1], [0.45, -2.1], [0.59, -3], [0.74, -3.8], [0.92, -4.6], [1, -4.6]];
 
 // x — положение девушки по ширине экрана: она уступает место тексту на каждой глубине
 const layouts = {
-  wide:   { edge: 0.25, cliff: -0.36, body: 0.145, x: [[0, 0.226], [0.125, 0.226], [ENTRY, 0.33], [0.46, 0.3], [0.6, 0.7], [0.74, 0.28], [0.9, 0.5], [1, 0.5]], swimY: 0.5 },
-  narrow: { edge: 0.36, cliff: -0.25, body: 0.095, x: [[0, 0.3], [0.125, 0.3], [ENTRY, 0.58], [0.46, 0.36], [0.6, 0.66], [0.74, 0.36], [0.9, 0.5], [1, 0.5]], swimY: 0.64 },
+  wide:   { edge: 0.25, cliff: -0.36, body: 0.145, x: [[0, 0.226], [0.028, 0.226], [ENTRY, 0.33], [0.2, 0.3], [0.33, 0.72], [0.47, 0.27], [0.6, 0.73], [0.74, 0.24], [0.9, 0.5], [1, 0.5]], swimY: 0.5 },
+  narrow: { edge: 0.36, cliff: -0.25, body: 0.095, x: [[0, 0.3], [0.028, 0.3], [ENTRY, 0.58], [0.2, 0.34], [0.33, 0.66], [0.47, 0.36], [0.6, 0.7], [0.74, 0.3], [0.9, 0.5], [1, 0.5]], swimY: 0.82 },
 };
 const HORIZON = { wide: 0.66, narrow: 0.74 };
 
@@ -137,7 +139,7 @@ export function startDive(section) {
   }
 
   function drawWater(water, p, time) {
-    const deep = clamp((p - 0.3) / 0.6);
+    const deep = clamp((p - 0.13) / 0.75);
     ctx.save();
     surfacePath(water, time);
     ctx.lineTo(W + 10, H + 10);
@@ -254,8 +256,8 @@ export function startDive(section) {
   function drawBubbles(x, water, p, time) {
     const since = p - ENTRY;
     if (since < 0) return;
-    const spread = clamp(since / 0.1);
-    const fade = 1 - clamp((since - 0.1) / 0.16);
+    const spread = clamp(since / 0.06);
+    const fade = 1 - clamp((since - 0.05) / 0.08);
     for (let i = 0; i < 80 && fade > 0; i++) {
       const fall = random(i) * H * 0.55 * spread;
       const bx = x + (random(i + 20) - 0.5) * (20 + H * 0.16 * spread) * (1 - (fall / (H * 0.9)));
@@ -268,7 +270,7 @@ export function startDive(section) {
   }
 
   function drawSplash(x, water, p) {
-    const k = (p - ENTRY + 0.012) / 0.1;
+    const k = (p - ENTRY + 0.008) / 0.06;
     if (k <= 0 || k >= 1) return;
     for (let i = 0; i < 46; i++) {
       const angle = -Math.PI / 2 + (random(i + 2) - 0.5) * 1.7;
@@ -419,26 +421,28 @@ export function startDive(section) {
   let isRising = false;
   let rise = 0;
   let returnFade = 0;
+  let topTime = 0;
   let turn = 1;
   let extreme = 0;
 
   function updateDirection(goal, p, dt) {
     if (isRising ? goal < extreme : goal > extreme) extreme = goal;
-    const isTurned = Math.abs(goal - extreme) > 0.008;
+    const isTurned = Math.abs(goal - extreme) > 0.005;
     if (!isRising && isTurned) {
       extreme = goal;
       if (p > ENTRY + 0.01) {
         isRising = true;
         turn = heading(p) > 90 ? -1 : 1;
       }
-    } else if (isRising && isTurned && p > ENTRY + 0.05) {
+    } else if (isRising && isTurned && p > ENTRY + 0.03) {
       isRising = false;
       extreme = goal;
     }
     rise = clamp(rise + (isRising ? dt : -dt) / 0.9);
 
-    // У самого верха страницы девушка снова на скале
-    if (isRising && (returnFade > 0 || p < 0.06)) returnFade = clamp(returnFade + dt / 0.6);
+    // На скалу девушка возвращается, только если страница простояла у верхнего края
+    topTime = isRising && goal === 0 ? topTime + dt : 0;
+    if (topTime >= RETURN_DELAY || returnFade > 0) returnFade = clamp(returnFade + dt / 0.8);
     if (returnFade === 1) {
       isRising = false;
       rise = 0;
@@ -448,7 +452,7 @@ export function startDive(section) {
   }
 
   // Наклон головы при спуске зависит от того, куда девушка смещается
-  const heading = (p) => 90 - clamp((track(layout.x, p + 0.015) - track(layout.x, p - 0.015)) * 900, -42, 42);
+  const heading = (p) => 90 - clamp((track(layout.x, p + 0.01) - track(layout.x, p - 0.01)) * 900, -42, 42);
 
   function drawGirl(water, p, time) {
     const size = H * layout.body;
@@ -457,21 +461,21 @@ export function startDive(section) {
 
     if (p <= ENTRY && !isRising) {
       const at = p / ENTRY;
-      const k = clamp((at - 0.47) / 0.53);
+      const k = clamp((at - LEAP) / (1 - LEAP));
       const y = k > 0 ? water + (ground - water) * (1 - k * k) - Math.sin(k * Math.PI) * H * 0.09 : ground;
       drawFigure(ctx, { x, y, size, pose: jumpPose(at, time), time });
       return;
     }
 
     const floor = water + H * FLOOR;
-    const sit = track([[0.84, 0], [0.94, 1]], p);
-    const downY = water + (H * layout.swimY - water) * track([[ENTRY, 0], [0.4, 1]], p);
+    const sit = track([[0.85, 0], [0.93, 1]], p);
+    const downY = water + (H * layout.swimY - water) * track([[ENTRY, 0], [0.18, 1]], p);
     const upY = Math.max(downY, water + size * 0.27);
     const bob = Math.sin(time * 0.9) * 5 * (1 - sit);
     let y = downY + (upY - downY) * rise;
     y = y + (floor + H * 0.035 - y) * sit + bob;
 
-    const down = blendPose(jumpPose(1, time), swimPose(heading(p), time), clamp((p - ENTRY) / 0.07));
+    const down = blendPose(jumpPose(1, time), swimPose(heading(p), time), clamp((p - ENTRY) / 0.05));
     const up = swimPose(turn > 0 ? -86 : 266, time);
     const k = rise * rise * (3 - 2 * rise);
     const pose = blendPose(blendPose(down, up, k), lotusPose(time), sit);
@@ -496,7 +500,7 @@ export function startDive(section) {
       ctx.beginPath();
       ctx.rect(0, Math.max(0, water), W, H);
       ctx.clip();
-      ctx.fillStyle = `rgba(26,104,130,${0.2 * (isRising ? 1 : clamp((p - ENTRY) / 0.08)) * (1 - clamp((p - 0.8) / 0.12))})`;
+      ctx.fillStyle = `rgba(26,104,130,${0.2 * (isRising ? 1 : clamp((p - ENTRY) / 0.08)) * (1 - clamp((p - 0.82) / 0.1))})`;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
@@ -506,8 +510,8 @@ export function startDive(section) {
 
   function updateSteps(p) {
     steps.forEach(({ el, from, to, shift }) => {
-      const enter = from <= 0 ? 1 : clamp((p - from) / 0.045);
-      const leave = to >= 1 ? 0 : clamp((p - to) / 0.045);
+      const enter = from <= 0 ? 1 : clamp((p - from) / 0.03);
+      const leave = to >= 1 ? 0 : clamp((p - to) / 0.03);
       const opacity = enter * (1 - leave);
       el.style.opacity = opacity;
       el.style.transform = `translateY(${(1 - enter) * shift * 1.6 - leave * shift * 2.4}px)`;
@@ -547,12 +551,26 @@ export function startDive(section) {
   extreme = shown;
   wake();
 
+  const stepTop = (el) => {
+    const middle = Number(el.dataset.to) === 1 ? 1 : (Number(el.dataset.from) + 0.03 + Number(el.dataset.to)) / 2;
+    return section.offsetTop + (section.offsetHeight - window.innerHeight) * middle;
+  };
+
+  // Ссылка вида /#reviews ведёт на нужную глубину
+  const openHash = () => {
+    const step = steps.find(({ el }) => el.id && `#${el.id}` === window.location.hash);
+    if (step) window.scrollTo({ top: stepTop(step.el), behavior: 'instant' });
+  };
+  window.addEventListener('hashchange', openHash);
+  if (document.readyState === 'complete') openHash();
+  else window.addEventListener('load', openHash);
+
   // «Сделать шаг» проигрывает прыжок. Любое действие посетителя останавливает прокрутку
   section.querySelector('[data-dive-start]')?.addEventListener('click', (event) => {
     event.preventDefault();
     const from = window.scrollY;
-    const top = section.offsetTop + (section.offsetHeight - window.innerHeight) * 0.44;
-    const duration = 4200;
+    const top = stepTop(section.querySelector('#depths'));
+    const duration = 3600;
     let isStopped = false;
     const stop = () => { isStopped = true; };
     ['wheel', 'touchstart', 'keydown'].forEach((name) => window.addEventListener(name, stop, { once: true, passive: true }));

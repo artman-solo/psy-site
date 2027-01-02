@@ -19,11 +19,11 @@ export function track(points, p) {
 // Прыжок: at от 0 (стоит на скале) до 1 (входит в воду)
 const jump = [
   { at: 0,    torso: -90, arm: 94,  fore: 88,  thigh: 90,  shin: 92,  far: 4 },
-  { at: 0.34, torso: -88, arm: 96,  fore: 90,  thigh: 90,  shin: 92,  far: 4 },
-  { at: 0.47, torso: -58, arm: 158, fore: 150, thigh: 48,  shin: 124, far: 6 },
-  { at: 0.56, torso: -52, arm: -30, fore: -38, thigh: 118, shin: 126, far: 12 },
-  { at: 0.72, torso: 2,   arm: 6,   fore: 2,   thigh: 176, shin: 184, far: 8 },
-  { at: 0.88, torso: 56,  arm: 60,  fore: 58,  thigh: 234, shin: 238, far: 4 },
+  { at: 0.03, torso: -88, arm: 96,  fore: 90,  thigh: 90,  shin: 92,  far: 4 },
+  { at: 0.16, torso: -58, arm: 158, fore: 150, thigh: 48,  shin: 124, far: 6 },
+  { at: 0.28, torso: -52, arm: -30, fore: -38, thigh: 118, shin: 126, far: 12 },
+  { at: 0.56, torso: 2,   arm: 6,   fore: 2,   thigh: 176, shin: 184, far: 8 },
+  { at: 0.82, torso: 56,  arm: 60,  fore: 58,  thigh: 234, shin: 238, far: 4 },
   { at: 1,    torso: 74,  arm: 76,  fore: 75,  thigh: 252, shin: 255, far: 3 },
 ];
 const jumpTracks = Object.fromEntries(['torso', 'arm', 'fore', 'thigh', 'shin', 'far']
@@ -38,7 +38,7 @@ export function jumpPose(at, time) {
     armB: pose.arm + pose.far + breath, foreB: pose.fore + pose.far + breath,
     thighA: pose.thigh, shinA: pose.shin,
     thighB: pose.thigh + pose.far, shinB: pose.shin + pose.far,
-    isStanding: at < 0.53, water: 0,
+    isStanding: at < 0.25, water: 0,
   };
 }
 

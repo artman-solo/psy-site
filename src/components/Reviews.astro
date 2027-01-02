@@ -4,7 +4,6 @@ import { reviews } from '../data/home.js';
 <div class="reviews" id="reviews-carousel" role="region" aria-label="Отзывы клиентов" tabindex="0">
   {reviews.map((review) => (
     <figure class="paper">
-      <span class="quote" aria-hidden="true">“</span>
       <blockquote>{review.text}</blockquote>
       <figcaption>— {review.name}</figcaption>
     </figure>
@@ -51,23 +50,27 @@ import { reviews } from '../data/home.js';
 </script>
 
 <style>
-  .reviews { position: relative; display: flex; gap: 24px; margin-top: 40px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; border-radius: 28px; }
+  .reviews { position: relative; display: flex; align-items: center; gap: 20px; width: 100%; max-width: 560px; margin-top: 22px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; border-radius: 24px; }
   .reviews::-webkit-scrollbar { display: none; }
-  figure { flex: 0 0 calc((100% - 24px) / 2); display: flex; flex-direction: column; padding: 34px 38px; scroll-snap-align: start; }
-  .quote { height: 44px; font-family: var(--f-title); font-size: 84px; line-height: .9; color: var(--c-gold); }
-  blockquote { flex: 1; margin-bottom: 24px; }
-  figcaption { font-family: var(--f-caps); font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: var(--c-teal); }
-  .controls { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 24px; }
+  figure { flex: 0 0 100%; padding: 28px 32px; scroll-snap-align: start; }
+  blockquote { margin-bottom: 16px; }
+  figcaption { font-family: var(--f-caps); font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--c-teal); }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 16px; width: 100%; max-width: 560px; margin-top: 10px; }
   #review-dots { display: flex; }
   .dot { display: grid; place-items: center; min-width: 24px; height: 44px; padding: 0 5px; border: 0; background: none; }
   .dot[hidden] { display: none; }
-  .dot::before { content: ""; width: 10px; height: 10px; border-radius: 999px; background: rgba(15, 42, 74, .3); transition: width .3s, background-color .3s; }
-  .dot[aria-current]::before { width: 28px; background: var(--c-ink); }
-  .arrow { width: 50px; height: 50px; padding: 0; border: 1px solid rgba(15, 42, 74, .35); border-radius: 50%; background: none; font-family: var(--f-caps); font-size: 20px; transition: opacity .25s, background-color .25s; }
-  .arrow:hover { background: rgba(15, 42, 74, .08); }
+  .dot::before { content: ""; width: 10px; height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .45); transition: width .3s, background-color .3s; }
+  .dot[aria-current]::before { width: 28px; background: #fff; }
+  .arrow { width: 46px; height: 46px; padding: 0; border: 1px solid rgba(255, 255, 255, .5); border-radius: 50%; background: none; color: #fff; font-family: var(--f-caps); font-size: 20px; transition: opacity .25s, background-color .25s; }
+  .arrow:hover { background: rgba(255, 255, 255, .15); }
   .arrow:disabled { opacity: .35; cursor: default; }
-  @media (max-width: 760px) {
-    figure { flex-basis: 100%; padding: 26px 24px; }
-    .arrow { display: none; }
+  @media (max-width: 899px) {
+    .reviews { margin-top: 14px; }
+    figure { padding: 20px 22px; }
+    blockquote { margin-bottom: 10px; font-size: 17px; line-height: 1.5; }
+  }
+  @media (max-width: 899px) and (max-height: 720px) {
+    blockquote { font-size: 16px; line-height: 1.42; }
+    .controls { margin-top: 2px; }
   }
 </style>

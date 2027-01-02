@@ -14,9 +14,7 @@ h2 { font-size: clamp(38px, 4.6vw, 64px); }
 h3 { font-size: clamp(28px, 2.4vw, 34px); }
 
 .wrap { position: relative; z-index: 2; max-width: 1280px; margin: 0 auto; }
-.section { padding: clamp(72px, 9vw, 130px) var(--gutter) 0; }
 .eyebrow { margin-bottom: 16px; font-family: var(--f-caps); font-size: 13px; font-weight: 500; line-height: 1.5; letter-spacing: .2em; text-transform: uppercase; }
-.lead { text-wrap: pretty; max-width: 680px; margin-top: 20px; font-size: clamp(18px, 1.4vw, 19px); }
 
 .paper { background: var(--c-paper); border: 1px solid rgba(15, 42, 74, .08); border-radius: 28px; color: var(--c-ink); }
 
@@ -28,11 +26,6 @@ h3 { font-size: clamp(28px, 2.4vw, 34px); }
 .btn-light:hover { background: #fff; }
 .btn-line { border-color: currentColor; }
 .link { display: inline-flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--c-sand); font-family: var(--f-caps); font-size: 13px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }
-
-.will-reveal { opacity: 0; transform: translateY(46px); transition: opacity .8s, transform .9s cubic-bezier(.2, .7, .2, 1); }
-.will-reveal.is-revealed { opacity: 1; transform: none; }
-.will-reveal:nth-child(2) { transition-delay: .12s; }
-.will-reveal:nth-child(3) { transition-delay: .24s; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
