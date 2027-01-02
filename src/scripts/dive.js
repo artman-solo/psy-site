@@ -1,6 +1,8 @@
 // Сцена погружения: камера опускается за девушкой, граница воды проходит через экран.
 // Всё рисуется на одном canvas, один жест прокрутки ведёт к следующей остановке
-import { LEAP, blendPose, drawFigure, hermite, jumpPose, lotusPose, plantedHip, spline, swimPose, track, treadPose } from './figure.js';
+import {
+  LEAP, blendPose, climbBody, composePose, createHair, diveBody, drawFigure, hermite, hoverBody, jumpPose, lotusBody, plantedHip, spline, track,
+} from './figure.js';
 import { createClouds, createGrain, createRock, createSand } from './textures.js';
 
 const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
@@ -34,9 +36,12 @@ const layouts = {
 const ridge = [[-0.1, -0.15], [0.1, -0.165], [0.3, -0.158], [0.4, -0.118], [0.5, -0.104], [0.58, -0.05], [0.68, -0.036], [0.76, -0.008], [0.88, 0.002], [1, 0]];
 const wall = [[1.0, 0.018], [0.965, 0.045], [0.975, 0.09], [0.92, 0.13], [0.93, 0.2], [0.87, 0.25], [0.9, 0.32], [0.86, 0.38], [0.91, 0.43], [1, 0.47], [1.04, 0.54], [1, 0.62], [1.05, 0.7], [0.93, 0.84], [0.95, 0.96], [0.76, 1.1], [0.78, 1.24], [0.54, 1.42], [0.56, 1.56], [0.28, 1.74], [-0.1, 1.95]];
 
-// Наклон тела от вертикали на спуске: кувырок вперёд, нырок вниз и плавный выход головой вверх
-const diveLean = [[0, 0], [0.18, 62], [0.4, 148], [0.58, 142], [0.78, 62], [0.94, 0], [1, 0]];
-const plungeLean = [[0, 156], [0.5, 128], [1, 76], [1.6, 18], [2, 0]];
+// Наклон тела вперёд от вертикали: на спуске и после прыжка
+const diveLean = [[0, 0], [0.12, 26], [0.34, 152], [0.56, 142], [0.78, 52], [0.93, 0], [1, 0]];
+const plungeLean = [[0, 156], [0.45, 132], [1, 72], [1.55, 14], [1.9, 0]];
+
+// Куда смотрит девушка на остановках: вполоборота к тексту, на дне — к зрителю
+const facing = [52, 52, 128, 52, 128, 52, 90];
 const HORIZON = { wide: 0.66, narrow: 0.74 };
 
 // Световой столб рисуется один раз в маленькую картинку: при растягивании край остаётся мягким
@@ -75,8 +80,6 @@ export function startDive(section) {
     isAtSurface: el.hasAttribute('data-surface'),
     blocks: [...el.querySelectorAll(':scope > *, :scope > .panel > *')].filter((block) => block.tagName !== 'SCRIPT'),
   }));
-  // Временно, для сравнения в превью: /?look=swimsuit
-  const outfit = new URLSearchParams(window.location.search).get('look') === 'swimsuit' ? 'swimsuit' : 'dress';
   let W = 0;
   let H = 0;
   let layout = layouts.wide;
@@ -568,10 +571,12 @@ export function startDive(section) {
   let move = null;
   let isOnCliff = true;
   let jumpTime = null; // секунды от начала прыжка, null — прыжка нет
-  let lean = 0; // наклон от вертикали: вправо больше нуля, влево меньше
-  let leanSpeed = 0;
-  let stroke = 0; // 0 — зависла, 1 — плывёт
+  const flow = { head: 0, chest: 0, hip: 0, thigh: 0, shin: 0 }; // наклон частей тела, волна идёт от головы
+  let body = hoverBody(0);
+  let yaw = 0;
   let lead = 0; // насколько девушка опережает камеру, в высотах экрана
+  const hair = createHair();
+  let lastWater = null;
   let sit = 0;
   let topTime = 0;
   let returnFade = 0;
@@ -590,27 +595,55 @@ export function startDive(section) {
       return;
     }
     const span = Math.abs(stops[to] - shown);
-    const side = Math.sign(spline(layout.x, stops[to]) - spline(layout.x, shown)) || 1;
-    move = { from: shown, to: stops[to], time: 0, duration: clamp(2 + span * 7, 2.6, 5), side, isDown: to > index };
+    move = { from: shown, to: stops[to], time: 0, duration: clamp(2.3 + span * 7, 3.2, 5.2), isDown: to > index };
     index = to;
   }
 
-  // Куда тянется тело сейчас. Сами наклон и гребок догоняют цель плавно
-  function bodyGoal() {
+  // Чего тело хочет сейчас. Сама фигура догоняет цель плавно, поэтому позы не перескакивают
+  function bodyGoal(time) {
+    const calm = { lean: 0, lead: 0, yaw: facing[index], body: hoverBody(time) };
     if (move?.isJump) {
-      if (jumpTime < FLIGHT_END) return { lean: 156, stroke: 1, lead: 0 };
       const since = jumpTime - FLIGHT_END;
-      return { lean: spline(plungeLean, since), stroke: since < 1.1 ? 1 : 0, lead: 0 };
+      if (since < 0) return { ...calm, lean: 156, yaw: 0, body: diveBody(0.42) };
+      const k = clamp(since / 2);
+      return {
+        ...calm,
+        lean: spline(plungeLean, since),
+        yaw: since < 0.9 ? 0 : facing[1],
+        body: blendPose(diveBody(0.42 + 0.58 * k), calm.body, smooth(clamp((k - 0.75) / 0.25))),
+      };
     }
-    if (!move) return { lean: 0, stroke: 0, lead: 0 };
+    if (!move) return calm;
     const k = clamp(move.time / move.duration);
     const wave = Math.sin(k * Math.PI);
-    if (!move.isDown) return { lean: move.side * 14 * wave, stroke: k < 0.75 ? 1 : 0, lead: -0.04 * wave };
+    if (!move.isDown) {
+      const swim = climbBody(((move.time / 1.7) + 0.45) % 1);
+      return { lean: 12 * wave, lead: -0.05 * wave, yaw: facing[index], body: blendPose(swim, calm.body, smooth(clamp((k - 0.72) / 0.2))) };
+    }
     const landing = index === stops.length - 1 ? 0.78 : 1;
-    return { lean: move.side * spline(diveLean, clamp(k / landing)), stroke: k > 0.12 && k < 0.7 * landing ? 1 : 0, lead: 0.07 * wave };
+    const way = clamp(k / landing);
+    const isLeft = index === stops.length - 1 ? facing[index - 1] < 90 && spline(layout.x, shown) > 0.5 : facing[index] > 90;
+    return {
+      lean: spline(diveLean, way),
+      lead: 0.07 * wave,
+      yaw: way < 0.74 ? (isLeft ? 170 : 10) : facing[index],
+      body: blendPose(diveBody(way), calm.body, smooth(clamp((way - 0.84) / 0.16))),
+    };
   }
 
-  function update(goal, dt) {
+  function follow(goal, dt, isFlying) {
+    const pull = (speed) => (isFlying ? 1 : 1 - Math.exp(-dt * speed));
+    flow.head += (goal.lean - flow.head) * pull(13);
+    flow.chest += (flow.head - flow.chest) * pull(15);
+    flow.hip += (flow.chest - flow.hip) * pull(11);
+    flow.thigh += (flow.hip - flow.thigh) * pull(10);
+    flow.shin += (flow.thigh - flow.shin) * pull(9);
+    yaw += (goal.yaw - yaw) * pull(4.2);
+    lead += (goal.lead - lead) * pull(8);
+    body = blendPose(body, goal.body, pull(11));
+  }
+
+  function update(goal, dt, time) {
     if (!move && goal !== index) startMove(goal);
     if (move?.isJump) {
       jumpTime += dt;
@@ -628,14 +661,7 @@ export function startDive(section) {
     // Хвост пузырей после прыжка
     if (!move?.isJump && jumpTime !== null) jumpTime = jumpTime > JUMP_END + 1.5 || index === 0 ? null : jumpTime + dt;
 
-    const body = bodyGoal();
-    const isFlying = move?.isJump && jumpTime < FLIGHT_END;
-    const follow = isFlying ? 1 : 1 - Math.exp(-dt * 8);
-    const previous = lean;
-    lean += (body.lean - lean) * follow;
-    lead += (body.lead - lead) * follow;
-    stroke += (body.stroke - stroke) * (isFlying ? 1 : 1 - Math.exp(-dt * 3.5));
-    leanSpeed += ((isFlying || !dt ? 0 : (lean - previous) / dt) - leanSpeed) * (1 - Math.exp(-dt * 5));
+    follow(bodyGoal(time), dt, move?.isJump && jumpTime < FLIGHT_END);
     const isLanding = index === stops.length - 1 && (!move || move.time > move.duration * 0.74);
     // Со дна поднимается, когда текст над ней уже исчез
     const isWaiting = move && !move.isJump && !move.isDown && move.from > 0.9 && shown > 0.88;
@@ -648,6 +674,8 @@ export function startDive(section) {
     if (returnFade === 1) {
       isOnCliff = true;
       returnFade = 0;
+      yaw = 0;
+      hair.reset();
     }
   }
 
@@ -685,17 +713,20 @@ export function startDive(section) {
   function drawGirl(water, p, time) {
     const size = H * layout.body;
     const bob = Math.sin(time * 0.8) * 4;
-    const lag = clamp(-leanSpeed * 0.16, -38, 38);
-    const swim = swimPose(lean - 90, time);
-    const afloat = blendPose(treadPose(lean - 90, time), swim, stroke);
+    const seated = smooth(sit);
+    const swimming = composePose(blendPose(body, lotusBody(time), seated), flow);
+    const drift = lastWater === null ? 0 : water - lastWater;
+    lastWater = water;
+    const dressHair = ({ nape }, isWater) => hair.update(nape, size, frameTime, isWater, drift, time);
 
     if (isOnCliff) {
       const at = jumpTime === null ? 0 : jumpTime / FLIGHT_END;
       const since = (at - 1) * FLIGHT_END;
       const [x, y] = jumpPosition(water, size, at);
-      const pose = at <= 1 ? jumpPose(at, time) : blendPose(jumpPose(1, time), afloat, smooth(clamp(since / 0.5)));
-      const head = drawFigure(ctx, { x, y: y + bob * smooth(clamp(since / (JUMP_END - FLIGHT_END))), size, pose, time, outfit, lag: at > 1 ? lag : 0 });
-      if (at > 1) drawBreath(head, water, time);
+      const pose = at <= 1 ? jumpPose(at, time) : blendPose(jumpPose(1, time), swimming, smooth(clamp(since / 0.45)));
+      const spot = drawFigure(ctx, { x, y: y + bob * smooth(clamp(since / (JUMP_END - FLIGHT_END))), size, pose, yaw: at > 1 ? yaw : 0, hair: hair.nodes });
+      dressHair(spot, at > 1);
+      if (at > 1) drawBreath(spot.head, water, time);
       return;
     }
 
@@ -703,10 +734,9 @@ export function startDive(section) {
     const line = Math.min(water, H * 0.9);
     const floor = water + H * FLOOR;
     const dived = line + (H * spline(layout.y, p) - line) * track([[ENTRY, 0], [0.16, 1]], p);
-    const seated = smooth(sit);
     let y = Math.max(dived + H * lead, line + size * 0.27);
     y += (floor + H * 0.035 - y) * seated + bob * (1 - seated);
-    const figure = { x: W * spline(layout.x, p), y, size, pose: blendPose(afloat, lotusPose(time), seated), time, outfit, lag };
+    const figure = { x: W * spline(layout.x, p), y, size, pose: swimming, yaw, hair: hair.nodes };
 
     const isOnSea = water > line;
     if (isOnSea) {
@@ -722,7 +752,7 @@ export function startDive(section) {
       ctx.beginPath();
       ctx.rect(0, 0, W, line);
       ctx.clip();
-      drawFigure(ctx, { ...figure, alpha: 1 - returnFade });
+      dressHair(drawFigure(ctx, { ...figure, alpha: 1 - returnFade }), true);
       ctx.restore();
       for (let i = 0; i < 3; i++) {
         const k = (time * 0.22 + i / 3) % 1;
@@ -733,12 +763,13 @@ export function startDive(section) {
         ctx.stroke();
       }
     } else {
-      const head = drawFigure(ctx, figure);
-      drawBreath(head, water, time);
+      const spot = drawFigure(ctx, figure);
+      dressHair(spot, true);
+      drawBreath(spot.head, water, time);
     }
     if (returnFade > 0) {
       const [cliffX, cliffY] = jumpPosition(water, size, 0);
-      drawFigure(ctx, { x: cliffX, y: cliffY, size, pose: jumpPose(0, time), time, outfit, alpha: returnFade });
+      drawFigure(ctx, { x: cliffX, y: cliffY, size, pose: jumpPose(0, time), alpha: returnFade });
     }
   }
 
@@ -796,15 +827,16 @@ export function startDive(section) {
     });
   }
 
+  let frameTime = 0;
   let last = performance.now();
   function tick(now) {
     frame = 0;
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const dt = frameTime = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     // Клавиша End или быстрый уход в подвал: сцена сразу на дне, без долгой догонки
     const bottom = stops.length - 1;
     if (shown < stops[bottom - 1] && window.scrollY > sceneEnd() + H * 0.3) land(bottom);
-    update(target(), dt);
+    update(target(), dt, now / 1000);
     draw(shown, now / 1000);
     updateSteps(shown);
     if (isVisible && !document.hidden) frame = requestAnimationFrame(tick);
@@ -830,8 +862,9 @@ export function startDive(section) {
     move = null;
     jumpTime = null;
     isOnCliff = to === 0;
-    lean = 0;
-    stroke = 0;
+    Object.keys(flow).forEach((part) => { flow[part] = 0; });
+    yaw = to === 0 ? 0 : facing[to];
+    hair.reset();
     sit = to === stops.length - 1 ? 1 : 0;
   };
   land(target());

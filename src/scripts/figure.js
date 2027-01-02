@@ -1,14 +1,17 @@
-// Фигура девушки из суставов. Углы в градусах: 0 — вправо, 90 — вниз, -90 — вверх
-const SKIN = '#C98E6C';
-const SKIN_FAR = '#AE7656';
+// Фигура девушки — объёмный скелет. Поза задана в плоскости «вперёд — вверх» лицом вправо,
+// разворот к зрителю и влево делает yaw: 0 — вправо, 90 — на зрителя, 180 — влево.
+// Углы в градусах: 0 — вперёд, 90 — вниз, -90 — вверх. *S — отведение конечностей в сторону
+const SKIN = [207, 148, 114];
+const SKIN_FAR = [168, 112, 82];
 const SUIT = '#16324E';
-const DRESS = '#D5705A';
-const DRESS_DARK = '#A94E43';
-const DRESS_LIGHT = '#E98D75';
+const SUIT_LIGHT = '#24496B';
 const HAIR = '#4A2C20';
+const HAIR_LIGHT = '#6A4230';
 
-const ease = (t) => t * t * (3 - 2 * t);
+const RAD = Math.PI / 180;
+const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 const mix = (a, b, k) => a + (b - a) * k;
+const ease = (t) => t * t * (3 - 2 * t);
 
 export function track(points, p) {
   const next = points.findIndex(([at]) => at >= p);
@@ -41,75 +44,10 @@ export function hermite(from, to, startSpeed, endSpeed, k) {
   return (2 * k3 - 3 * k2 + 1) * from + (k3 - 2 * k2 + k) * startSpeed + (3 * k2 - 2 * k3) * to + (k3 - k2) * endSpeed;
 }
 
-// Прыжок: at от 0 (стоит на скале) до 1 (руки касаются воды), на LEAP носок отрывается от края
-export const LEAP = 0.36;
-const jump = [
-  { at: 0,    torso: -90, arm: 96,  fore: 90,  thigh: 90,  shin: 90,  foot: 0,   hair: 98,  far: 3, skirt: 90, flare: 7 },
-  { at: 0.11, torso: -84, arm: 128, fore: 122, thigh: 78,  shin: 99,  foot: 0,   hair: 100, far: 3, skirt: 87, flare: 10 },
-  { at: 0.22, torso: -60, arm: 168, fore: 162, thigh: 50,  shin: 127, foot: 0,   hair: 112, far: 4, skirt: 80, flare: 25 },
-  { at: 0.3,  torso: -60, arm: 62,  fore: 50,  thigh: 80,  shin: 114, foot: 34,  hair: 122, far: 4, skirt: 94, flare: 15 },
-  { at: LEAP, torso: -60, arm: -38, fore: -44, thigh: 114, shin: 118, foot: 84,  hair: 128, far: 4, skirt: 118, flare: 8 },
-  { at: 0.5,  torso: -30, arm: -52, fore: -40, thigh: 158, shin: 163, foot: 168, hair: 148, far: 7, skirt: 146, flare: 9 },
-  { at: 0.64, torso: 2,   arm: -32, fore: -18, thigh: 187, shin: 192, foot: 198, hair: 172, far: 6, skirt: 180, flare: 10 },
-  { at: 0.82, torso: 38,  arm: 22,  fore: 27,  thigh: 219, shin: 223, foot: 229, hair: 212, far: 4, skirt: 214, flare: 7 },
-  { at: 1,    torso: 66,  arm: 67,  fore: 67,  thigh: 245, shin: 247, foot: 252, hair: 240, far: 3, skirt: 243, flare: 5 },
-];
-const jumpTracks = Object.fromEntries(Object.keys(jump[0]).filter((key) => key !== 'at')
-  .map((key) => [key, jump.map((pose) => [pose.at, pose[key]])]));
-
-export function jumpPose(at, time) {
-  const pose = Object.fromEntries(Object.entries(jumpTracks).map(([key, points]) => [key, spline(points, at)]));
-  const breath = Math.sin(time * 1.2) * 0.8;
-  return {
-    torso: pose.torso + breath * 0.3,
-    armA: pose.arm + breath, foreA: pose.fore + breath,
-    armB: pose.arm + pose.far * 2 + breath, foreB: pose.fore + pose.far * 2 + breath,
-    thighA: pose.thigh, shinA: pose.shin, footA: pose.foot,
-    thighB: pose.thigh + pose.far, shinB: pose.shin + pose.far * 0.3, footB: pose.foot,
-    hair: pose.hair, skirt: pose.skirt, flare: pose.flare, hem: 0.36, water: 0,
-  };
-}
-
-// Плавание: heading — куда направлена голова. Гребок руками и мягкая работа ног
-export function swimPose(heading, time) {
-  const cycle = (time * 0.32) % 1;
-  const stroke = cycle < 0.4 ? 0 : Math.sin(((cycle - 0.4) / 0.6) * Math.PI);
-  const kick = Math.sin(time * 2.6) * 10;
-  return {
-    torso: heading,
-    armA: heading + 6 + stroke * 105, foreA: heading + 2 + stroke * 70,
-    armB: heading - 6 - stroke * 105, foreB: heading - 2 - stroke * 70,
-    thighA: heading + 180 + kick, shinA: heading + 184 + kick * 1.5, footA: heading + 192 + kick * 1.5,
-    thighB: heading + 176 - kick, shinB: heading + 180 - kick * 1.5, footB: heading + 188 - kick * 1.5,
-    hair: heading + 180, skirt: heading + 180, flare: 9 + Math.sin(time * 2.6) * 2, hem: 0.37, water: 1,
-  };
-}
-
-// Остановка: держится в воде вертикально, разводя руки. base — угол «вверх»
-export function treadPose(base, time) {
-  const scull = Math.sin(time * 1.1) * 13;
-  const kick = Math.sin(time * 1.3) * 9;
-  return {
-    torso: base,
-    armA: base + 104 + scull, foreA: base + 82 + scull * 1.5,
-    armB: base - 104 - scull, foreB: base - 82 - scull * 1.5,
-    thighA: base + 172 + kick, shinA: base + 188 + kick, footA: base + 184 + kick,
-    thighB: base + 186 - kick, shinB: base + 194 - kick, footB: base + 190 - kick,
-    hair: base + 180, skirt: base + 180, flare: 20 + Math.sin(time * 1.1) * 4, hem: 0.35, water: 1,
-  };
-}
-
-// Поза лотоса, вид спереди
-export function lotusPose(time) {
-  const breath = Math.sin(time * 0.9) * 1.5;
-  return {
-    torso: -90,
-    armA: 126 + breath, foreA: 112,
-    armB: -306 - breath, foreB: -292, // те же 54 и 68: рука опускается коротким путём
-    thighA: 168, shinA: 18, footA: 28,
-    thighB: 12, shinB: 162, footB: 172,
-    hair: 90, skirt: 90, flare: 64, hem: 0.29, water: 1,
-  };
+// Таблица ключевых поз → функция позы от времени
+function keyframes(names, rows) {
+  const tracks = names.map((name, i) => [name, rows.map((row) => [row[0], row[i + 1]])]);
+  return (at) => Object.fromEntries(tracks.map(([name, points]) => [name, spline(points, at)]));
 }
 
 export function blendPose(a, b, k) {
@@ -118,117 +56,285 @@ export function blendPose(a, b, k) {
   return pose;
 }
 
-const move = ([x, y], angle, length) => {
-  const rad = (angle * Math.PI) / 180;
-  return [x + Math.cos(rad) * length, y + Math.sin(rad) * length];
-};
+// Прыжок: at от 0 (стоит на скале) до 1 (руки касаются воды), на LEAP носок отрывается от края
+export const LEAP = 0.36;
+const jump = keyframes(
+  ['torso', 'bend', 'look', 'arm', 'fore', 'armS', 'thigh', 'shin', 'foot'],
+  [
+    [0,    -90, 0,   0,   96,  88,  5,  90,  91,  0],
+    [0.11, -84, 4,   0,   130, 120, 8,  78,  99,  0],
+    [0.22, -62, 16,  -22, 172, 160, 12, 50,  127, 0],
+    [0.3,  -62, 6,   -16, 66,  44,  10, 80,  114, 34],
+    [LEAP, -62, -5,  -8,  -36, -46, 8,  114, 119, 84],
+    [0.5,  -32, -13, -6,  -48, -38, 30, 159, 166, 172],
+    [0.64, 1,   -14, -4,  -22, -12, 42, 188, 195, 200],
+    [0.82, 38,  -2,  6,   26,  28,  20, 219, 224, 229],
+    [1,    66,  0,   2,   66,  67,  3,  246, 248, 252],
+  ],
+);
+
+export function jumpPose(at, time) {
+  const key = jump(at);
+  const breath = Math.sin(time * 1.2) * 0.8;
+  return {
+    belly: key.torso - key.bend * 0.5, chest: key.torso + key.bend + breath * 0.4, neck: key.torso + key.bend + key.look,
+    armA: key.arm + breath, foreA: key.fore + breath, armB: key.arm + breath + 3, foreB: key.fore + breath + 4,
+    armS: key.armS, foreS: key.armS * 0.7,
+    thighA: key.thigh, shinA: key.shin, footA: key.foot, thighB: key.thigh + 3, shinB: key.shin + 1, footB: key.foot,
+    legS: 2, shinS: 1,
+  };
+}
+
+// Движения в воде заданы относительно тела: 0 — к голове, 90 — вперёд, 180 — к ногам
+const bodyKeys = ['curl', 'look', 'arm', 'fore', 'armS', 'foreS', 'thigh', 'shin', 'foot', 'legS', 'shinS'];
+
+// Один спуск: группировка, вытягивание, гребок с толчком ног, прогиб и торможение
+const dive = keyframes(bodyKeys, [
+  [0,    0,   0,   118, 92,  62, 48, 168, 190, 172, 6,  3],
+  [0.14, 30,  18,  152, 96,  34, 16, 92,  205, 190, 6,  2],
+  [0.3,  10,  4,   16,  6,   9,  3,  176, 190, 186, 3,  1],
+  [0.42, -8,  -4,  6,   2,   6,  2,  190, 198, 196, 2,  1],
+  [0.52, 6,   0,   42,  26,  46, 40, 172, 190, 190, 4,  2],
+  [0.62, 8,   2,   112, 92,  58, 34, 138, 236, 214, 24, 10],
+  [0.72, -8,  -8,  166, 158, 20, 10, 180, 186, 186, 7,  3],
+  [0.84, -18, -12, 128, 98,  50, 34, 184, 200, 192, 5,  2],
+  [1,    0,   0,   118, 92,  62, 48, 168, 190, 172, 6,  3],
+]);
+
+// Всплытие брассом: скольжение, гребок, подтягивание ног, толчок
+const climb = keyframes(bodyKeys, [
+  [0,    -4, -6,  10,  4,   8,  3,  181, 185, 184, 3,  1],
+  [0.3,  -6, -8,  8,   3,   7,  2,  184, 190, 188, 3,  1],
+  [0.52, 0,  -6,  74,  50,  58, 48, 176, 192, 188, 5,  3],
+  [0.68, 8,  0,   138, 52,  34, 8,  134, 234, 206, 24, 8],
+  [0.84, 4,  -4,  56,  22,  16, 4,  152, 212, 196, 30, 20],
+  [1,    -4, -6,  10,  4,   8,  3,  181, 185, 184, 3,  1],
+]);
+
+const paired = (key) => ({
+  curl: key.curl, look: key.look,
+  armA: key.arm, foreA: key.fore, armB: key.arm + 3, foreB: key.fore + 4, armS: key.armS, foreS: key.foreS,
+  thighA: key.thigh, shinA: key.shin, footA: key.foot, thighB: key.thigh + 4, shinB: key.shin + 5, footB: key.foot + 5, legS: key.legS, shinS: key.shinS,
+});
+
+export const diveBody = (k) => paired(dive(k));
+export const climbBody = (k) => paired(climb(k));
+
+// Парит на месте: ладони загребают воду, ноги медленно переступают
+export function hoverBody(time) {
+  const step = Math.sin(time * 1.15);
+  const late = Math.sin(time * 1.15 - 0.9);
+  const scull = Math.sin(time * 1.5);
+  return {
+    curl: Math.sin(time * 0.7) * 2, look: Math.sin(time * 0.5) * 3,
+    armA: 116 + scull * 7, foreA: 90 + Math.sin(time * 1.5 - 0.8) * 16,
+    armB: 122 - scull * 5, foreB: 96 + Math.sin(time * 1.5 - 1.1) * 14,
+    armS: 60 + scull * 5, foreS: 46 + Math.sin(time * 1.5 - 0.8) * 14,
+    thighA: 164 + step * 15, shinA: 194 + late * 15, footA: 176 + late * 12,
+    thighB: 166 - step * 15, shinB: 196 - late * 15, footB: 178 - late * 12,
+    legS: 7, shinS: 3,
+  };
+}
+
+// Поза лотоса
+export function lotusBody(time) {
+  const breath = Math.sin(time * 0.9) * 1.5;
+  return {
+    curl: breath * 0.5, look: 4,
+    armA: 168 + breath, foreA: 124, armB: 168 + breath, foreB: 124, armS: 24, foreS: 22,
+    thighA: 104, shinA: 100, footA: 100, thighB: 104, shinB: 108, footB: 108, legS: 64, shinS: -76,
+  };
+}
+
+// Тело гнётся: flow — наклоны головы, груди, таза, бёдер и голеней, каждый следующий чуть отстаёт
+export function composePose(body, flow) {
+  const up = (lean) => lean - 90;
+  return {
+    belly: up(flow.hip) - body.curl * 0.5, chest: up(flow.chest) + body.curl, neck: up(flow.head) + body.curl + body.look,
+    armA: up(flow.chest) + body.armA, foreA: up(flow.chest) + body.foreA,
+    armB: up(flow.chest) + body.armB, foreB: up(flow.chest) + body.foreB,
+    armS: body.armS, foreS: body.foreS,
+    thighA: up(flow.thigh) + body.thighA, shinA: up(flow.shin) + body.shinA, footA: up(flow.shin) + body.footA,
+    thighB: up(flow.thigh) + body.thighB, shinB: up(flow.shin) + body.shinB, footB: up(flow.shin) + body.footB,
+    legS: body.legS, shinS: body.shinS,
+  };
+}
 
 // Таз при ноге, стоящей носком в точке toe: присед и толчок идут от опоры, стопа не скользит
 export function plantedHip(pose, toe, size) {
-  const ankle = move(toe, pose.footA, -size * 0.07);
-  return move(move(ankle, pose.shinA, -size * 0.23), pose.thighA, -size * 0.25);
+  const step = ([x, y], angle, length) => [x - Math.cos(angle * RAD) * length * size, y - Math.sin(angle * RAD) * length * size];
+  return step(step(step(toe, pose.footA, 0.07), pose.shinA, 0.23), pose.thighA, 0.25);
 }
 
-// Сужающаяся форма между двумя окружностями
-function limb(ctx, [x1, y1], r1, [x2, y2], r2, color) {
-  const angle = Math.atan2(y2 - y1, x2 - x1);
+// Конечность или корпус: точки с толщиной, одна слитная заливка
+function tube(ctx, points, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.arc(x1, y1, r1, angle + Math.PI / 2, angle - Math.PI / 2);
-  ctx.arc(x2, y2, r2, angle - Math.PI / 2, angle + Math.PI / 2);
-  ctx.closePath();
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1, r1] = points[i - 1];
+    const [x2, y2, r2] = points[i];
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    ctx.moveTo(x1 + Math.cos(angle + Math.PI / 2) * r1, y1 + Math.sin(angle + Math.PI / 2) * r1);
+    ctx.arc(x1, y1, r1, angle + Math.PI / 2, angle + Math.PI * 1.5);
+    ctx.arc(x2, y2, r2, angle - Math.PI / 2, angle + Math.PI / 2);
+    ctx.closePath();
+  }
   ctx.fill();
 }
 
-// Подол отстаёт от тела (lag, градусы) и колышется: снизу тёмная изнанка, сверху ткань со складками
-function drawSkirt(ctx, { hip, waist, s, pose, time, lag }) {
-  const layer = (color, length, phase) => {
-    const point = (k, reach) => move(hip, pose.skirt + (k - 0.5) * 2 * pose.flare + lag * reach, s * length * reach
-      + Math.sin(time * 2 + k * 9 + phase) * s * 0.011 * reach * (0.5 + pose.water));
-    const side = (sign) => move(waist, pose.skirt + sign * 90, s * 0.04);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(...side(-1));
-    ctx.quadraticCurveTo(...move(hip, pose.skirt - 90 + lag * 0.3, s * 0.064), ...point(0, 1));
-    for (let i = 1; i <= 6; i++) ctx.quadraticCurveTo(...point((i - 0.5) / 6, 1.05), ...point(i / 6, 1));
-    ctx.quadraticCurveTo(...move(hip, pose.skirt + 90 + lag * 0.3, s * 0.064), ...side(1));
-    ctx.closePath();
-    ctx.fill();
-    return point;
+// Прядь волос: пять узлов, которые вода сносит и тянет за головой
+export function createHair() {
+  const nodes = Array.from({ length: 6 }, () => ({ x: 0, y: 0, px: 0, py: 0 }));
+  let isReady = false;
+  return {
+    nodes,
+    reset() { isReady = false; },
+    update([x, y], size, dt, isWater, drift, time) {
+      const gap = size * 0.046;
+      if (!isReady || Math.hypot(nodes[0].x - x, nodes[0].y - y) > size * 1.5) {
+        nodes.forEach((node, i) => Object.assign(node, { x, y: y + i * gap, px: x, py: y + i * gap }));
+        isReady = true;
+      }
+      const keep = Math.exp(-dt * (isWater ? 4.5 : 1.6));
+      nodes.forEach((node, i) => {
+        if (i === 0) return;
+        const vx = (node.x - node.px) * keep;
+        const vy = (node.y - node.py) * keep;
+        node.px = node.x;
+        node.py = node.y;
+        // В воде пряди мягко плавают и понемногу опускаются, на воздухе просто висят
+        const wave = Math.sin(time * 1.3 - i * 0.7);
+        node.x += vx + (isWater ? wave * size * 0.5 : Math.sin(time * 2.3 + i) * size * 0.3) * dt * dt;
+        node.y += vy + (isWater ? size * (0.55 + 0.25 * wave) : size * 2.6) * dt * dt;
+        if (isWater) {
+          node.y += drift * 0.5;
+          node.py += drift * 0.5;
+        }
+      });
+      Object.assign(nodes[0], { x, y });
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 1; i < nodes.length; i++) {
+          const a = nodes[i - 1];
+          const b = nodes[i];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distance = Math.hypot(dx, dy) || 1;
+          const k = (distance - gap) / distance;
+          if (i === 1) {
+            b.x -= dx * k;
+            b.y -= dy * k;
+          } else {
+            a.x += dx * k * 0.5;
+            a.y += dy * k * 0.5;
+            b.x -= dx * k * 0.5;
+            b.y -= dy * k * 0.5;
+          }
+        }
+      }
+    },
   };
-  layer(DRESS_DARK, pose.hem + 0.025, 2);
-  const point = layer(DRESS, pose.hem, 0);
-  ctx.lineCap = 'round';
-  [[0.22, DRESS_DARK], [0.42, DRESS_LIGHT], [0.62, DRESS_DARK], [0.82, DRESS_LIGHT]].forEach(([k, color]) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = s * 0.009;
-    ctx.beginPath();
-    ctx.moveTo(...point(k, 0.3));
-    ctx.quadraticCurveTo(...point(k, 0.65), ...point(k, 0.96));
-    ctx.stroke();
-  });
 }
 
-// size — рост, x и y — положение таза. Возвращает положение головы
-export function drawFigure(ctx, { x, y, size: s, pose, time, alpha = 1, outfit = 'dress', lag = 0 }) {
-  const { torso, water } = pose;
-  const hip = [x, y];
-  const waist = move(hip, torso, s * 0.11);
-  const chest = move(hip, torso, s * 0.24);
-  const neck = move(hip, torso, s * 0.3);
-  const head = move(neck, torso, s * 0.085);
-
-  const leg = (thigh, shin, foot, color) => {
-    const knee = move(hip, thigh, s * 0.25);
-    const ankle = move(knee, shin, s * 0.23);
-    limb(ctx, hip, s * 0.052, knee, s * 0.034, color);
-    limb(ctx, knee, s * 0.034, ankle, s * 0.018, color);
-    limb(ctx, ankle, s * 0.018, move(ankle, foot, s * 0.07), s * 0.009, color);
+// size — рост, x и y — положение таза. Возвращает голову и затылок
+export function drawFigure(ctx, { x, y, size: s, pose, yaw = 0, alpha = 1, hair = null }) {
+  const turnX = Math.cos(yaw * RAD);
+  const turnZ = Math.sin(yaw * RAD);
+  // Точка тела: f — вперёд, v — вниз, z — вбок (плюс — ближе к зрителю, когда девушка смотрит вправо)
+  const flat = ([f, v, z]) => [x + (f * turnX - z * turnZ) * s, y + v * s];
+  const near = ([f, , z]) => z * turnX + f * turnZ;
+  const go = ([f, v, z], angle, length, spread = 0) => {
+    const side = Math.cos(spread * RAD) * length;
+    return [f + Math.cos(angle * RAD) * side, v + Math.sin(angle * RAD) * side, z + Math.sin(spread * RAD) * length];
   };
-  const arm = (upper, fore, color) => {
-    const elbow = move(chest, upper, s * 0.155);
-    const wrist = move(elbow, fore, s * 0.145);
-    limb(ctx, chest, s * 0.028, elbow, s * 0.02, color);
-    limb(ctx, elbow, s * 0.02, wrist, s * 0.013, color);
-    limb(ctx, wrist, s * 0.014, move(wrist, fore, s * 0.045), s * 0.007, color);
+  const along = (a, b, k) => a.map((value, i) => mix(value, b[i], k));
+  const dot = (point, radius) => [...flat(point), radius * s];
+
+  const hip = [0, 0, 0];
+  const waist = go(hip, pose.belly, 0.115);
+  const chest = go(waist, pose.chest, 0.125);
+  const collar = go(chest, pose.chest, 0.06);
+  const head = go(collar, pose.neck, 0.095);
+  const front = Math.abs(turnZ); // анфас корпус шире, чем в профиль
+
+  const skin = (depth) => `rgb(${SKIN.map((value, i) => Math.round(mix(SKIN_FAR[i], value, clamp(0.62 + depth * 4)))).join()})`;
+  const limbs = [1, -1].flatMap((side) => {
+    const name = side > 0 ? 'A' : 'B';
+    const shoulder = go(along(chest, collar, 0.55), 0, 0);
+    shoulder[2] = side * 0.066;
+    const elbow = go(shoulder, pose[`arm${name}`], 0.15, side * pose.armS);
+    const wrist = go(elbow, pose[`fore${name}`], 0.135, side * pose.foreS);
+    const fingers = go(wrist, pose[`fore${name}`] + 6, 0.065, side * pose.foreS);
+    const joint = [0, 0, side * 0.038];
+    const knee = go(joint, pose[`thigh${name}`], 0.25, side * pose.legS);
+    const ankle = go(knee, pose[`shin${name}`], 0.23, side * pose.shinS);
+    const toe = go(ankle, pose[`foot${name}`], 0.07, side * pose.shinS);
+    const armDepth = near(along(elbow, wrist, 0.5));
+    const legDepth = near(along(knee, ankle, 0.3));
+    return [
+      {
+        depth: armDepth,
+        draw: () => tube(ctx, [dot(shoulder, 0.027), dot(along(shoulder, elbow, 0.4), 0.0235), dot(elbow, 0.0175), dot(along(elbow, wrist, 0.3), 0.018), dot(wrist, 0.011), dot(along(wrist, fingers, 0.45), 0.0125), dot(fingers, 0.005)], skin(armDepth)),
+      },
+      {
+        // Нога закрывает корпус, только когда заметно вынесена к зрителю
+        depth: legDepth - 0.1,
+        draw: () => tube(ctx, [dot(joint, 0.047), dot(along(joint, knee, 0.35), 0.046), dot(knee, 0.0285), dot(along(knee, ankle, 0.3), 0.031), dot(along(knee, ankle, 0.7), 0.02), dot(ankle, 0.0135), dot(along(ankle, toe, 0.4), 0.0145), dot(toe, 0.006)], skin(legDepth)),
+      },
+    ];
+  });
+
+  const nape = go(go(head, pose.neck, 0.012), pose.neck - 90, 0.04);
+  const drawHair = () => {
+    const root = flat(nape);
+    const nodes = hair ?? Array.from({ length: 6 }, (_, i) => ({ x: root[0], y: root[1] + i * s * 0.046 }));
+    const last = nodes.length - 1;
+    // Три пряди расходятся к концам
+    [[HAIR, -1, 0.9], [HAIR, 1, 0.9], [HAIR, 0, 1.1], [HAIR_LIGHT, 0.45, 0.28]].forEach(([color, spread, width]) => {
+      tube(ctx, nodes.map((node, i) => {
+        const a = nodes[Math.max(0, i - 1)];
+        const b = nodes[Math.min(last, i + 1)];
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const offset = spread * s * 0.02 * (i / last) ** 1.4;
+        const reach = 1 - Math.abs(spread) * 0.12 * (i / last);
+        return [root[0] + (node.x - root[0]) * reach - ((b.y - a.y) / length) * offset, root[1] + (node.y - root[1]) * reach + ((b.x - a.x) / length) * offset, s * width * [0.03, 0.033, 0.028, 0.022, 0.014, 0.004][i]];
+      }), color);
+    });
+  };
+  // Вполоборота к зрителю волосы уходят за спину
+  const hairPart = { depth: turnZ > 0.45 ? -0.03 : 0.004, draw: drawHair };
+
+  const torso = {
+    depth: 0,
+    draw: () => {
+      const wide = (side, full) => mix(side, full, front);
+      tube(ctx, [dot(along(chest, collar, 0.4), 0.03), dot(collar, 0.0225), dot(head, 0.021)], skin(0.02));
+      if (front > 0.2) tube(ctx, [dot([chest[0], along(chest, collar, 0.55)[1], 0.06], 0.026), dot([chest[0], along(chest, collar, 0.55)[1], -0.06], 0.026)], skin(0.02));
+      const fold = clamp(Math.sin((pose.thighA - pose.belly) * RAD)); // бёдра вперёд — низ корпуса прячется за ногами
+      const suit = [dot(go(hip, pose.belly + 180, 0.016 * (1 - fold)), wide(0.05, 0.058) - 0.016 * fold), dot(along(hip, waist, 0.3), wide(0.053, 0.066)), dot(waist, wide(0.037, 0.045)), dot(along(waist, chest, 0.6), wide(0.046, 0.054)), dot(chest, wide(0.047, 0.056)), dot(along(chest, collar, 0.3), wide(0.033, 0.045))];
+      tube(ctx, suit, SUIT);
+      ctx.globalAlpha = alpha * 0.55;
+      tube(ctx, suit.slice(1, 5).map(([px, py, radius]) => [px + radius * 0.4, py - radius * 0.1, radius * 0.34]), SUIT_LIGHT);
+      ctx.globalAlpha = alpha;
+    },
+  };
+  const headPart = {
+    depth: 0.005,
+    draw: () => {
+      const crown = go(go(head, pose.neck, 0.008), pose.neck - 90, 0.012);
+      const face = go(go(head, pose.neck + 180, 0.008), pose.neck + 90, 0.017);
+      const nose = go(face, pose.neck + 96, 0.043);
+      tube(ctx, [dot(crown, 0.053), dot(nape, 0.036)], HAIR);
+      tube(ctx, [dot(face, 0.0405), dot(go(face, pose.neck + 168, 0.018), 0.031)], skin(0.06));
+      if (front < 0.75) tube(ctx, [dot(face, 0.03), dot(nose, 0.0055)], skin(0.06));
+      // Чёлка и пробор
+      const brow = go(go(head, pose.neck, 0.032), pose.neck + 90, 0.012);
+      tube(ctx, [dot(crown, 0.044), dot(brow, 0.029)], HAIR);
+    },
   };
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  arm(pose.armB, pose.foreB, SKIN_FAR);
-  leg(pose.thighB, pose.shinB, pose.footB, SKIN_FAR);
-  leg(pose.thighA, pose.shinA, pose.footA, SKIN);
-  if (outfit === 'dress') drawSkirt(ctx, { hip, waist, s, pose, time, lag });
-
-  // Волосы тянутся против движения, в воде плывут
-  const back = pose.hair + lag;
-  const length = s * (0.16 + 0.08 * water);
-  const tip = move(head, back + Math.sin(time * 1.6) * (4 + 14 * water), length);
-  const bend = move(head, back + 26 + Math.sin(time * 1.6 + 1) * 10 * water, length * 0.6);
-  ctx.strokeStyle = HAIR;
-  ctx.lineCap = 'round';
-  for (const [width, spread] of [[0.06, 0], [0.04, 0.03], [0.025, -0.035]]) {
-    ctx.lineWidth = s * width;
-    ctx.beginPath();
-    ctx.moveTo(...head);
-    ctx.quadraticCurveTo(bend[0], bend[1], tip[0] + s * spread, tip[1] + s * spread * (1 + water));
-    ctx.stroke();
-  }
-
-  limb(ctx, chest, s * 0.026, head, s * 0.024, SKIN);
-  limb(ctx, hip, s * 0.056, waist, s * 0.04, outfit === 'dress' ? DRESS : SUIT);
-  limb(ctx, waist, s * 0.04, chest, s * 0.053, outfit === 'dress' ? DRESS : SUIT);
-
-  ctx.fillStyle = SKIN;
-  ctx.beginPath();
-  ctx.arc(...head, s * 0.05, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = HAIR;
-  ctx.beginPath();
-  ctx.arc(...move(head, torso - 50 * (1 - water), s * 0.016), s * 0.052, ((torso - 120) * Math.PI) / 180, ((torso + 85) * Math.PI) / 180);
-  ctx.fill();
-
-  arm(pose.armA, pose.foreA, SKIN);
+  [...limbs, torso, hairPart, headPart].sort((a, b) => a.depth - b.depth).forEach((part) => part.draw());
   ctx.restore();
-  return head;
+  return { head: flat(head), nape: flat(nape) };
 }
