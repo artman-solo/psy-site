@@ -1,36 +1,41 @@
 ---
-// Остановка на глубине: from и to — доля прокрутки сцены, side — с какой стороны текст
-interface Props { id: string; from: number; to: number; side: 'left' | 'right' | 'center'; label: string; title: string }
-const { id, from, to, side, label, title } = Astro.props;
+// Остановка на глубине: from и to — доля прокрутки сцены, side — с какой стороны приплывает текст,
+// surface — держится у кромки воды, пока камера опускается
+interface Props { id: string; from: number; to: number; side: 'left' | 'right' | 'center'; label: string; title: string; surface?: boolean }
+const { id, from, to, side, label, title, surface = false } = Astro.props;
 ---
-<div id={id} class:list={['depth', side]} data-from={from} data-to={to}>
+<div id={id} class:list={['depth', side]} data-from={from} data-to={to} data-surface={surface || undefined}>
   <p class="eyebrow">{label}</p>
   <h2>{title}</h2>
   <slot />
 </div>
 
 <style>
-  .depth { padding: 70px var(--gutter) 40px; color: #fff; }
+  .depth { padding: 70px var(--gutter) 40px; color: #fff; text-shadow: 0 1px 14px rgba(6, 48, 72, .55); }
   .eyebrow { margin-bottom: 10px; letter-spacing: .12em; color: #CDEBEA; }
-  h2 { font-size: clamp(36px, 4vw, 58px); }
+  h2 { font-size: clamp(34px, 3.6vw, 54px); }
   .depth :global(.thought) { max-width: 540px; margin-top: 16px; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.55; }
+  .depth :global(:is(.btn, .reviews)) { text-shadow: none; }
   .depth :global(.btn) { margin-top: 24px; }
 
   :global(.is-animated) .depth { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding-block: 90px 24px; visibility: hidden; pointer-events: none; }
+  :global(.is-animated) .depth[data-surface] { justify-content: flex-start; padding-top: 26vh; }
   .depth :global(:is(a, button, .reviews)) { pointer-events: auto; }
-  :global(.is-animated) .right { left: 50%; }
-  :global(.is-animated) .left { right: 50%; }
+  :global(.is-animated) .right { left: 60%; }
+  :global(.is-animated) .left { right: 60%; }
   :global(.is-animated) .center { align-items: center; justify-content: flex-start; padding-top: 14vh; text-align: center; }
 
   @media (max-width: 899px) {
     h2 { font-size: clamp(34px, 9.4vw, 52px); }
     .depth :global(.thought) { margin-top: 10px; }
     :global(.is-animated) .right, :global(.is-animated) .left { inset: 0; justify-content: flex-start; padding-top: clamp(78px, 13vh, 130px); }
+    :global(.is-animated) .depth[data-surface] { right: 32%; padding-top: 14vh; }
   }
   @media (max-height: 720px) {
     .depth :global(.thought) { margin-top: 8px; font-size: 17px; line-height: 1.45; }
     .depth :global(.btn) { margin-top: 16px; }
     :global(.is-animated) .center, :global(.is-animated) .left, :global(.is-animated) .right { padding-top: 80px; padding-bottom: 8px; }
+    :global(.is-animated) .depth[data-surface] { padding-top: 26vh; }
     .eyebrow { margin-bottom: 4px; }
   }
 </style>

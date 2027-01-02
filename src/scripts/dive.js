@@ -1,6 +1,7 @@
 // Сцена погружения: камера опускается за девушкой, граница воды проходит через экран.
 // Всё рисуется на одном canvas, положение зависит от прокрутки
 import { blendPose, drawFigure, jumpPose, lotusPose, swimPose, track } from './figure.js';
+import { createClouds, createGrain, createRock, createSand } from './textures.js';
 
 const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 const random = (seed) => {
@@ -8,19 +9,22 @@ const random = (seed) => {
   return value - Math.floor(value);
 };
 
-const ENTRY = 0.115; // момент входа в воду
-const LEAP = 0.24; // доля прыжка, на которой девушка отрывается от скалы
+const ENTRY = 0.085; // момент входа в воду
+const LEAP = 0.14; // доля прыжка, на которой девушка отрывается от скалы
 const RETURN_DELAY = 3; // секунд у верхнего края, прежде чем девушка вернётся на скалу
-const FLOOR = 5.38; // глубина дна в высотах экрана
+const FLOOR = 4.68; // глубина дна в высотах экрана
 
 // Граница воды на экране, в долях высоты: меньше нуля — камера целиком под водой
-const waterline = [[0, 0.9], [0.03, 0.85], [ENTRY, 0.46], [0.175, -0.2], [0.3, -1.1], [0.45, -2.1], [0.59, -3], [0.74, -3.8], [0.92, -4.6], [1, -4.6]];
+const waterline = [[0, 0.9], [0.015, 0.88], [ENTRY, 0.5], [0.17, -0.12], [0.28, -0.9], [0.43, -1.7], [0.58, -2.5], [0.73, -3.2], [0.89, -3.9], [1, -3.9]];
 
-// x — положение девушки по ширине экрана: она уступает место тексту на каждой глубине
+// x — положение девушки по ширине экрана: после прыжка она держится середины
 const layouts = {
-  wide:   { edge: 0.25, cliff: -0.36, body: 0.145, x: [[0, 0.226], [0.028, 0.226], [ENTRY, 0.33], [0.2, 0.3], [0.33, 0.72], [0.47, 0.27], [0.6, 0.73], [0.74, 0.24], [0.9, 0.5], [1, 0.5]], swimY: 0.5 },
-  narrow: { edge: 0.36, cliff: -0.25, body: 0.095, x: [[0, 0.3], [0.028, 0.3], [ENTRY, 0.58], [0.2, 0.34], [0.33, 0.66], [0.47, 0.36], [0.6, 0.7], [0.74, 0.3], [0.9, 0.5], [1, 0.5]], swimY: 0.82 },
+  wide:   { edge: 0.25, cliff: -0.36, body: 0.145, x: [[0, 0.226], [0.012, 0.226], [ENTRY, 0.4], [0.2, 0.49], [0.3, 0.5]], swimY: 0.5 },
+  narrow: { edge: 0.36, cliff: -0.25, body: 0.095, x: [[0, 0.3], [0.012, 0.3], [ENTRY, 0.82], [0.2, 0.74], [0.27, 0.5]], swimY: 0.82 },
 };
+
+// Куда повёрнута голова: меньше 90 — вправо, больше — влево. Девушка смотрит туда, откуда приплывает текст
+const headings = [[ENTRY, 74], [0.12, 56], [0.18, 62], [0.24, 124], [0.33, 118], [0.4, 56], [0.48, 62], [0.55, 124], [0.63, 118], [0.7, 56], [0.79, 64], [0.88, 80]];
 const HORIZON = { wide: 0.66, narrow: 0.74 };
 
 // Световой столб рисуется один раз в маленькую картинку: при растягивании край остаётся мягким
@@ -44,13 +48,20 @@ function createLightShaft() {
 
 export function startDive(section) {
   const lightShaft = createLightShaft();
+  const rock = createRock(320, 900);
+  const clouds = createClouds(420, 130);
+  const sand = createSand(420, 110);
   const canvas = section.querySelector('canvas');
   const ctx = canvas.getContext('2d');
-  const steps = [...section.querySelectorAll('[data-from]')].map((el) => ({
+  const grainPattern = ctx.createPattern(createGrain(), 'repeat');
+  const hero = section.querySelector('.hero');
+  const steps = [...section.querySelectorAll('.depth')].map((el) => ({
     el,
     from: Number(el.dataset.from),
     to: Number(el.dataset.to),
-    shift: Number(el.dataset.shift || 60),
+    side: el.classList.contains('left') ? -1 : el.classList.contains('right') ? 1 : 0,
+    isAtSurface: el.hasAttribute('data-surface'),
+    blocks: [...el.querySelectorAll(':scope > *, :scope > .panel > *')].filter((block) => block.tagName !== 'SCRIPT'),
   }));
   let W = 0;
   let H = 0;
@@ -108,6 +119,9 @@ export function startDive(section) {
     glow.addColorStop(1, 'rgba(255,226,184,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, horizon);
+
+    const cloudWidth = Math.max(W * 1.25, 900);
+    ctx.drawImage(clouds, -W * 0.1 - ((time * 3) % (W * 0.1)), horizon - H * 0.6, cloudWidth, H * 0.46);
 
     [[0.075, '#B9C9D2', 1.3], [0.04, '#98B3C2', 2.9]].forEach(([height, color, seed]) => {
       ctx.fillStyle = color;
@@ -194,7 +208,7 @@ export function startDive(section) {
     ctx.lineTo(edge, top);
     for (let i = 1; i <= 34; i++) {
       const k = i / 34;
-      const jag = (random(i + 21) - 0.5) * W * 0.022;
+      const jag = (random(i + 21) - 0.5) * Math.min(W, 1100) * 0.022;
       const slope = k < 0.3 ? -k * 0.28 : -0.084 - (k - 0.3) * 1.3;
       ctx.lineTo(edge * (1 + slope) + jag, top + k * H * 1.7);
     }
@@ -207,32 +221,18 @@ export function startDive(section) {
     const edge = W * layout.edge;
     ctx.save();
     cliffPath(water);
-    ctx.fillStyle = gradient(top, top + H * 1.2, [[0, '#E3CDA8'], [0.12, '#C9AC84'], [0.36, '#A0876C'], [1, '#6F6A62']]);
-    ctx.fill();
     ctx.clip();
-
+    const rockHeight = Math.max(H * 1.95, (edge * 1.1 * rock.height) / rock.width);
+    const rockWidth = (rockHeight * rock.width) / rock.height;
+    ctx.drawImage(rock, edge * 1.08 - rockWidth, top - H * 0.03, rockWidth, rockHeight);
     const shade = ctx.createLinearGradient(0, 0, edge * 1.05, 0);
-    shade.addColorStop(0, 'rgba(62,54,58,.5)');
-    shade.addColorStop(0.65, 'rgba(62,54,58,.1)');
-    shade.addColorStop(1, 'rgba(255,236,204,.3)');
+    shade.addColorStop(0, 'rgba(40,38,52,.45)');
+    shade.addColorStop(0.7, 'rgba(40,38,52,.05)');
+    shade.addColorStop(1, 'rgba(255,226,180,.28)');
     ctx.fillStyle = shade;
     ctx.fillRect(-20, top - 40, edge * 1.2, H * 2);
 
-    // Грани породы
-    for (let i = 0; i < 46; i++) {
-      const y = top + 14 + random(i + 5) * H * 1.5;
-      const x = random(i + 60) * edge;
-      const w = edge * (0.08 + random(i + 70) * 0.2);
-      const h = H * (0.02 + random(i + 80) * 0.07);
-      ctx.fillStyle = i % 2 ? 'rgba(74,60,56,.08)' : 'rgba(255,240,214,.07)';
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + w, y + h * 0.3);
-      ctx.lineTo(x + w * 0.7, y + h);
-      ctx.lineTo(x - w * 0.15, y + h * 0.7);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(126,138,92,.85)';
+    ctx.fillStyle = gradient(top - H * 0.03, top + H * 0.02, [[0, '#A3AC70'], [1, '#67784F']]);
     ctx.beginPath();
     ctx.moveTo(-20, top - H * 0.03);
     for (let x = -20; x <= edge * 0.72; x += 9) ctx.lineTo(x, top - H * 0.012 + 5 + random(x + 31) * 9);
@@ -361,6 +361,15 @@ export function startDive(section) {
     ctx.restore();
     dune(H * 0.13, 9, 4, gradient(floor + H * 0.12, floor + H * 0.22, [[0, '#C3C0AA'], [1, '#DCD0B4']]));
 
+    ctx.save();
+    ctx.beginPath();
+    for (let x = -10; x <= W + 20; x += 15) ctx.lineTo(x, floor + Math.sin(x * 0.004 + 1) * 7 + Math.sin(x * 0.011 + 2) * 2.1);
+    ctx.lineTo(W + 20, H + 40);
+    ctx.lineTo(-10, H + 40);
+    ctx.clip();
+    ctx.drawImage(sand, 0, floor - 10, Math.max(W, 800), H * 0.3);
+    ctx.restore();
+
     drawShell(center + unit * 0.85, floor + H * 0.055, unit * 0.2, time);
   }
 
@@ -403,6 +412,48 @@ export function startDive(section) {
     ctx.arc(0, 0, r * 0.27, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  // Дальние стены и стайки рыб заполняют глубину между остановками
+  function drawDepth(water, time) {
+    const layers = [[0.72, 0.1, 0.24], [0.9, 0.07, 0.36]];
+    layers.forEach(([speed, reach, alpha], index) => {
+      [-1, 1].forEach((side) => {
+        const start = water * speed + H * (1.05 + index * 0.25);
+        if (start > H) return;
+        ctx.beginPath();
+        const wall = side < 0 ? 0 : W;
+        ctx.moveTo(wall, start - 20);
+        for (let i = 0; i <= 44; i++) {
+          const y = start + i * H * 0.085;
+          const grow = clamp(i / 5);
+          const width = Math.max(W, 620) * reach * grow * (0.55 + random(i + index * 50 + side * 9 + 20) * 0.75);
+          ctx.lineTo(wall - side * width, y);
+        }
+        ctx.lineTo(wall, start + H * 4);
+        ctx.fillStyle = `rgba(6,48,72,${alpha})`;
+        ctx.fill();
+      });
+    });
+
+    (isNarrow ? [[2.55, 0.5, 1, 9], [3.34, 0.5, -1, 11]] : [[1.5, 0.84, -1, 15], [2.35, 0.17, 1, 11], [3.05, 0.84, -1, 17], [3.85, 0.17, 1, 13]]).forEach(([depth, from, side, count], school) => {
+      const y = water + H * depth;
+      if (y < -H * 0.2 || y > H * 1.2) return;
+      const center = W * from + side * Math.sin(time * 0.12 + school * 2) * W * 0.05;
+      for (let i = 0; i < count; i++) {
+        const length = H * (0.011 + random(i + school * 20) * 0.008);
+        const fx = center + (random(i + 3 + school) - 0.5) * H * 0.34;
+        const fy = y + (random(i + 13 + school) - 0.5) * H * 0.14 + Math.sin(time * 1.1 + i) * 4;
+        const tail = Math.sin(time * 7 + i * 2) * length * 0.22;
+        ctx.fillStyle = `rgba(176,220,220,${0.2 + random(i + 30) * 0.3})`;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, length, length * 0.34, 0, 0, Math.PI * 2);
+        ctx.moveTo(fx - side * length * 0.8, fy);
+        ctx.lineTo(fx - side * length * 1.6, fy - length * 0.4 + tail);
+        ctx.lineTo(fx - side * length * 1.6, fy + length * 0.4 + tail);
+        ctx.fill();
+      }
+    });
   }
 
   function drawBreath([hx, hy], water, time) {
@@ -451,8 +502,7 @@ export function startDive(section) {
     }
   }
 
-  // Наклон головы при спуске зависит от того, куда девушка смещается
-  const heading = (p) => 90 - clamp((track(layout.x, p + 0.01) - track(layout.x, p - 0.01)) * 900, -42, 42);
+  const heading = (p) => track(headings, p);
 
   function drawGirl(water, p, time) {
     const size = H * layout.body;
@@ -468,15 +518,16 @@ export function startDive(section) {
     }
 
     const floor = water + H * FLOOR;
-    const sit = track([[0.85, 0], [0.93, 1]], p);
-    const downY = water + (H * layout.swimY - water) * track([[ENTRY, 0], [0.18, 1]], p);
+    const sit = track([[0.81, 0], [0.89, 1]], p);
+    const downY = water + (H * layout.swimY - water) * track([[ENTRY, 0], [0.17, 1]], p);
     const upY = Math.max(downY, water + size * 0.27);
     const bob = Math.sin(time * 0.9) * 5 * (1 - sit);
     let y = downY + (upY - downY) * rise;
     y = y + (floor + H * 0.035 - y) * sit + bob;
 
     const down = blendPose(jumpPose(1, time), swimPose(heading(p), time), clamp((p - ENTRY) / 0.05));
-    const up = swimPose(turn > 0 ? -86 : 266, time);
+    const tilt = ((90 - heading(p)) / 34) * 16;
+    const up = swimPose((turn > 0 ? -90 : 270) + tilt, time);
     const k = rise * rise * (3 - 2 * rise);
     const pose = blendPose(blendPose(down, up, k), lotusPose(time), sit);
     const head = drawFigure(ctx, { x: p < ENTRY ? W * track(layout.x, ENTRY) : x, y, size, pose, time, alpha: 1 - returnFade });
@@ -490,6 +541,7 @@ export function startDive(section) {
     ctx.clearRect(0, 0, W, H);
     if (water > -40) drawSky(water, time);
     drawWater(water, p, time);
+    drawDepth(water, time);
     if (water > -H * 1.9) drawCliff(water, time);
     drawSeabed(water, time);
     if (!isRising) drawBubbles(entryX, water, p, time);
@@ -500,22 +552,39 @@ export function startDive(section) {
       ctx.beginPath();
       ctx.rect(0, Math.max(0, water), W, H);
       ctx.clip();
-      ctx.fillStyle = `rgba(26,104,130,${0.2 * (isRising ? 1 : clamp((p - ENTRY) / 0.08)) * (1 - clamp((p - 0.82) / 0.1))})`;
+      ctx.fillStyle = `rgba(26,104,130,${0.2 * (isRising ? 1 : clamp((p - ENTRY) / 0.08)) * (1 - clamp((p - 0.78) / 0.1))})`;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
     if (!isRising) drawSplash(entryX, water, p);
     drawSurface(water, time);
+
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, W, H);
   }
 
+  // Первый экран уходит вправо вместе с прыжком, дальше блоки по одному приплывают со своей стороны
   function updateSteps(p) {
-    steps.forEach(({ el, from, to, shift }) => {
-      const enter = from <= 0 ? 1 : clamp((p - from) / 0.03);
-      const leave = to >= 1 ? 0 : clamp((p - to) / 0.03);
-      const opacity = enter * (1 - leave);
-      el.style.opacity = opacity;
-      el.style.transform = `translateY(${(1 - enter) * shift * 1.6 - leave * shift * 2.4}px)`;
-      el.style.visibility = opacity > 0.02 ? 'visible' : 'hidden';
+    const gone = clamp((p - 0.003) / (isNarrow ? 0.028 : 0.045));
+    hero.style.opacity = 1 - gone;
+    hero.style.transform = `translateX(${gone ** 1.5 * W * 0.7}px)`;
+    hero.style.visibility = gone < 1 ? 'visible' : 'hidden';
+
+    const distance = isNarrow ? 90 : 220;
+    steps.forEach(({ el, from, to, side, isAtSurface, blocks }) => {
+      const leave = to >= 1 ? 0 : clamp((p - to) / 0.028);
+      const isShown = p > from && leave < 1;
+      el.style.visibility = isShown ? 'visible' : 'hidden';
+      if (!isShown) return;
+      el.style.opacity = 1 - leave;
+      const surface = isAtSurface ? Math.max(0, H * (track(waterline, p) + 0.05) - H * (isNarrow ? 0.14 : 0.26)) : 0;
+      el.style.transform = `translateY(${surface - leave * 90}px)`;
+      const pause = Math.min(0.009, 0.045 / blocks.length);
+      blocks.forEach((block, i) => {
+        const enter = 1 - (1 - clamp((p - from - i * pause) / 0.032)) ** 3;
+        block.style.opacity = enter;
+        block.style.transform = side ? `translateX(${(1 - enter) * side * distance}px)` : `translateY(${(1 - enter) * 60}px)`;
+      });
     });
   }
 
@@ -552,7 +621,7 @@ export function startDive(section) {
   wake();
 
   const stepTop = (el) => {
-    const middle = Number(el.dataset.to) === 1 ? 1 : (Number(el.dataset.from) + 0.03 + Number(el.dataset.to)) / 2;
+    const middle = Number(el.dataset.to) === 1 ? 1 : Number(el.dataset.to) - 0.005;
     return section.offsetTop + (section.offsetHeight - window.innerHeight) * middle;
   };
 
@@ -570,7 +639,7 @@ export function startDive(section) {
     event.preventDefault();
     const from = window.scrollY;
     const top = stepTop(section.querySelector('#depths'));
-    const duration = 3600;
+    const duration = 2600;
     let isStopped = false;
     const stop = () => { isStopped = true; };
     ['wheel', 'touchstart', 'keydown'].forEach((name) => window.addEventListener(name, stop, { once: true, passive: true }));

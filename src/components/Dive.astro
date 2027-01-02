@@ -13,7 +13,7 @@ const experience = new Date().getFullYear() - startYear;
   <div class="stage">
     <canvas aria-hidden="true"></canvas>
 
-    <div class="step hero" data-from="0" data-to="0.018" data-shift="110">
+    <div class="step hero">
       <div class="hero-text">
         <p class="eyebrow">{hero.eyebrow}</p>
         <h1>Наталья Силина</h1>
@@ -27,18 +27,18 @@ const experience = new Date().getFullYear() - startYear;
       <Image class="portrait" src={portrait} alt="Психолог Наталья Силина" widths={[240, 480, 720]} sizes="(max-width: 899px) 110px, 340px" loading="eager" fetchpriority="high" />
     </div>
 
-    <Depth id="depths" from={0.165} to={0.235} side="right" label="На поверхности" title="«У меня всё нормально»">
+    <Depth id="depths" surface from={0.055} to={0.17} side="right" label="На поверхности" title="«У меня всё нормально»">
       <p class="thought">Работа, семья, дела. Снаружи вы справляетесь, и мало кто догадывается, каких сил это стоит.</p>
     </Depth>
 
-    <Depth id="topics" from={0.285} to={0.375} side="left" label="Чуть глубже" title="А внутри неспокойно">
+    <Depth id="topics" from={0.2} to={0.325} side="left" label="Чуть глубже" title="А внутри неспокойно">
       <p class="thought">С этим ко мне приходят чаще всего:</p>
       <ul class="panel topics">
         {topics.map((topic) => <li><h3>{topic.title}</h3><p>{topic.text}</p></li>)}
       </ul>
     </Depth>
 
-    <Depth id="about" from={0.425} to={0.51} side="right" label="Ещё глубже" title="У этого есть причины">
+    <Depth id="about" from={0.36} to={0.475} side="right" label="Ещё глубже" title="У этого есть причины">
       <p class="thought">К ним непросто подойти в одиночку. Я работаю в мультимодальном подходе: соединяю разные методы и подбираю то, что подходит именно вам.</p>
       <div class="facts">
         <p><b>{startYear}</b>высшее образование</p>
@@ -47,7 +47,7 @@ const experience = new Date().getFullYear() - startYear;
       <p class="links"><a class="link" href="/pages/about.html">Обо мне</a><a class="link" href="/pages/methods.html">Методы работы</a></p>
     </Depth>
 
-    <Depth id="formats" from={0.56} to={0.65} side="left" label="В вашем темпе" title="Как мы будем работать">
+    <Depth id="formats" from={0.51} to={0.625} side="left" label="В вашем темпе" title="Как мы будем работать">
       <div class="panel">
         {formats.map((format) => <div class="format"><h3>{format.title}</h3><p>{format.text}</p></div>)}
         <div class="prices">
@@ -57,11 +57,11 @@ const experience = new Date().getFullYear() - startYear;
       </div>
     </Depth>
 
-    <Depth id="reviews" from={0.7} to={0.79} side="right" label="Вы не одни" title="Отзывы клиентов">
+    <Depth id="reviews" from={0.66} to={0.785} side="right" label="Вы не одни" title="Отзывы клиентов">
       <Reviews />
     </Depth>
 
-    <Depth id="contact" from={0.89} to={1} side="center" label="На глубине" title="Здесь можно услышать себя">
+    <Depth id="contact" from={0.86} to={1} side="center" label="На глубине" title="Здесь можно услышать себя">
       <p class="thought">И найти внутреннюю опору, которая есть у каждого.</p>
       <a class="btn btn-light" href={contacts.page}>Записаться на сессию</a>
       <p class="more">Или сначала <a href="/pages/articles.html">почитайте статьи</a></p>
@@ -104,7 +104,7 @@ const experience = new Date().getFullYear() - startYear;
   .more { margin-top: 14px; }
 
   /* Сцена закреплена на экране, пока прокручивается её высота */
-  .is-animated { height: 640vh; height: 640lvh; background: var(--sea-deep); }
+  .is-animated { height: 540vh; height: 540lvh; background: var(--sea-deep); }
   .is-animated .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
   .is-animated canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
   .is-animated .step { position: absolute; inset: 0; padding-bottom: 24px; }
