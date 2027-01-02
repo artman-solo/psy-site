@@ -16,10 +16,10 @@
   --f-caps: 'Jost', Arial, sans-serif;
   --f-text: 'Source Serif 4', Georgia, serif;
 
-  /* Вода: от глубины к берегу */
+  /* Вода и песчаное дно */
   --sea-deep: #10506C;
   --sea-mid: #176B86;
-  --sea-shallow: #2E8FA3;
+  --sand-deep: #DCD0B4;
   --sand: #F1E3CA;
   --night: #0C2B44;
 

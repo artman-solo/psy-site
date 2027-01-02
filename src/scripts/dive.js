@@ -1,6 +1,6 @@
 // Сцена погружения: камера опускается за девушкой, граница воды проходит через экран.
 // Всё рисуется на одном canvas, положение зависит от прокрутки
-import { drawFigure, track } from './figure.js';
+import { blendPose, drawFigure, jumpPose, lotusPose, swimPose, track } from './figure.js';
 
 const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 const random = (seed) => {
@@ -8,17 +8,40 @@ const random = (seed) => {
   return value - Math.floor(value);
 };
 
-const ENTRY = 0.36; // момент входа в воду
+const ENTRY = 0.27; // момент входа в воду
+const FLOOR = 3.98; // глубина дна в высотах экрана
 
 // Граница воды на экране, в долях высоты: меньше нуля — камера целиком под водой
-const waterline = [[0, 0.9], [0.12, 0.88], [ENTRY, 0.46], [0.52, -0.2], [1, -1.5]];
+const waterline = [[0, 0.9], [0.09, 0.88], [ENTRY, 0.46], [0.4, -0.2], [0.58, -1.2], [0.74, -2.15], [0.93, -3.2], [1, -3.2]];
 
+// x — положение девушки по ширине экрана: она уступает место тексту на каждой глубине
 const layouts = {
-  wide:   { edge: 0.25, cliff: -0.36, horizon: 0.66, body: 0.2, x: [[0, 0.222], [0.17, 0.222], [0.26, 0.3], [ENTRY, 0.36], [0.6, 0.33], [1, 0.27]], screenY: [[0.52, 0.46], [1, 0.52]] },
-  narrow: { edge: 0.36, cliff: -0.25, horizon: 0.74, body: 0.13, x: [[0, 0.28], [0.17, 0.28], [0.26, 0.46], [ENTRY, 0.58], [0.6, 0.46], [1, 0.5]], screenY: [[0.52, 0.6], [0.66, 0.56], [0.82, 0.22], [1, 0.22]] },
+  wide:   { edge: 0.25, cliff: -0.36, body: 0.145, x: [[0, 0.226], [0.125, 0.226], [ENTRY, 0.33], [0.46, 0.3], [0.6, 0.7], [0.74, 0.28], [0.9, 0.5], [1, 0.5]], swimY: 0.5 },
+  narrow: { edge: 0.36, cliff: -0.25, body: 0.095, x: [[0, 0.3], [0.125, 0.3], [ENTRY, 0.58], [0.46, 0.36], [0.6, 0.66], [0.74, 0.36], [0.9, 0.5], [1, 0.5]], swimY: 0.64 },
 };
+const HORIZON = { wide: 0.66, narrow: 0.74 };
+
+// Световой столб рисуется один раз в маленькую картинку: при растягивании край остаётся мягким
+function createLightShaft() {
+  const image = document.createElement('canvas');
+  image.width = 160;
+  image.height = 160;
+  const ctx = image.getContext('2d');
+  const pixels = ctx.createImageData(160, 160);
+  for (let y = 0; y < 160; y++) {
+    const depth = y / 159;
+    for (let x = 0; x < 160; x++) {
+      const side = clamp(1 - Math.abs(x - 79.5) / (80 * (0.3 + 0.7 * depth)));
+      const alpha = depth * side * side * (3 - 2 * side) * 0.42;
+      pixels.data.set([150, 214, 214, alpha * 255], (y * 160 + x) * 4);
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return image;
+}
 
 export function startDive(section) {
+  const lightShaft = createLightShaft();
   const canvas = section.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const steps = [...section.querySelectorAll('[data-from]')].map((el) => ({
@@ -30,6 +53,7 @@ export function startDive(section) {
   let W = 0;
   let H = 0;
   let layout = layouts.wide;
+  let isNarrow = false;
   let shown = 0;
   let isVisible = true;
   let frame = 0;
@@ -43,7 +67,8 @@ export function startDive(section) {
     canvas.width = Math.round(W * ratio);
     canvas.height = Math.round(H * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    layout = W < 900 ? layouts.narrow : layouts.wide;
+    isNarrow = W < 900;
+    layout = isNarrow ? layouts.narrow : layouts.wide;
   };
 
   const target = () => {
@@ -69,11 +94,11 @@ export function startDive(section) {
 
   function drawSky(water, time) {
     // Дальний план опускается медленнее границы воды — это и даёт глубину
-    const horizon = H * layout.horizon - (H * waterline[0][1] - water) * 0.35;
+    const horizon = H * (isNarrow ? HORIZON.narrow : HORIZON.wide) - (H * waterline[0][1] - water) * 0.35;
     ctx.fillStyle = gradient(0, horizon, [[0, '#9DC2DA'], [0.5, '#CFE0E4'], [0.82, '#F3E3CC'], [1, '#F6D9B8']]);
     ctx.fillRect(0, 0, W, H);
 
-    const sunX = W * (W < 900 ? 0.78 : 0.6);
+    const sunX = W * (isNarrow ? 0.78 : 0.6);
     const sunY = horizon - H * 0.07;
     const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, H * 0.42);
     glow.addColorStop(0, 'rgba(255,246,224,.95)');
@@ -112,15 +137,15 @@ export function startDive(section) {
   }
 
   function drawWater(water, p, time) {
-    const deep = clamp((p - 0.3) / 0.7);
+    const deep = clamp((p - 0.3) / 0.6);
     ctx.save();
     surfacePath(water, time);
     ctx.lineTo(W + 10, H + 10);
     ctx.lineTo(-10, H + 10);
     ctx.closePath();
     ctx.clip();
-    ctx.fillStyle = gradient(water, water + H * 2.5, [[0, '#7CC4CC'], [0.1, '#3E9DB2'], [0.34, '#1F7390'], [0.7, '#125470'], [1, '#0F4A66']]);
-    ctx.fillRect(0, Math.min(0, water - 30), W, H * 4);
+    ctx.fillStyle = gradient(water, water + H * FLOOR, [[0, '#7CC4CC'], [0.06, '#3E9DB2'], [0.24, '#1F7390'], [0.5, '#125470'], [0.78, '#0B3B56'], [1, '#14506A']]);
+    ctx.fillRect(0, 0, W, H);
 
     // Лучи идут от поверхности и гаснут в глубине
     ctx.globalCompositeOperation = 'lighter';
@@ -168,7 +193,7 @@ export function startDive(section) {
     for (let i = 1; i <= 34; i++) {
       const k = i / 34;
       const jag = (random(i + 21) - 0.5) * W * 0.022;
-      const slope = k < 0.3 ? -k * 0.28 : -0.084 - (k - 0.3) * 0.75;
+      const slope = k < 0.3 ? -k * 0.28 : -0.084 - (k - 0.3) * 1.3;
       ctx.lineTo(edge * (1 + slope) + jag, top + k * H * 1.7);
     }
     ctx.lineTo(-20, top + H * 1.9);
@@ -271,49 +296,218 @@ export function startDive(section) {
     ctx.stroke();
   }
 
+  // Светлый столб воды и дно с раковиной
+  function drawSeabed(water, time) {
+    const floor = water + H * FLOOR;
+    if (floor > H * 1.3) return;
+    const center = W * 0.5;
+    const unit = H * layout.body;
+
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.9 + 0.1 * Math.sin(time * 0.6);
+    const half = Math.min(W * 0.42, H * 0.42);
+    ctx.drawImage(lightShaft, center - half, floor - H * 1.1, half * 2, H * 1.1 + 20);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Дальние камни и водоросли по краям, середина остаётся свободной
+    const spread = Math.max(W, 620);
+    [[-0.5, 0.26, 3], [-0.36, 0.12, 8], [0.38, 0.15, 5], [0.52, 0.3, 12]].forEach(([dx, height, seed]) => {
+      const x = center + dx * spread;
+      const width = spread * (0.13 + random(seed) * 0.06);
+      ctx.fillStyle = gradient(floor - H * height, floor + 30, [[0, '#0E4560'], [1, '#2A6272']]);
+      ctx.beginPath();
+      ctx.moveTo(x - width, floor + 40);
+      for (let i = 0; i <= 10; i++) {
+        const k = i / 10;
+        ctx.lineTo(x - width + k * width * 2, floor + 10 - Math.sin(k * Math.PI) ** 0.7 * H * height * (0.8 + random(seed + i) * 0.28));
+      }
+      ctx.lineTo(x + width, floor + 40);
+      ctx.fill();
+    });
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = center + side * spread * (0.25 + random(i + 4) * 0.25);
+      const height = H * (0.05 + random(i + 15) * 0.11);
+      const sway = Math.sin(time * 0.8 + i) * height * 0.16;
+      ctx.strokeStyle = i % 3 ? '#1E6A6C' : '#2F7F78';
+      ctx.lineWidth = 3 + random(i + 6) * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, floor + 16);
+      ctx.bezierCurveTo(x - sway, floor - height * 0.3, x + sway, floor - height * 0.7, x + sway * 1.8, floor - height);
+      ctx.stroke();
+    }
+
+    const dune = (offset, amplitude, seed, fill) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let x = -10; x <= W + 20; x += 15) ctx.lineTo(x, floor + offset + Math.sin(x * 0.004 + seed) * amplitude + Math.sin(x * 0.011 + seed * 2) * amplitude * 0.3);
+      ctx.lineTo(W + 20, H + 40);
+      ctx.lineTo(-10, H + 40);
+      ctx.fill();
+    };
+    dune(0, 7, 1, gradient(floor, floor + H * 0.22, [[0, '#7FA6A4'], [1, '#D8CDB2']]));
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    pool.addColorStop(0, 'rgba(255,246,222,.6)');
+    pool.addColorStop(1, 'rgba(255,246,222,0)');
+    ctx.save();
+    ctx.translate(center, floor + H * 0.05);
+    ctx.scale(Math.min(W * 0.4, H * 0.5), H * 0.055);
+    ctx.fillStyle = pool;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+    dune(H * 0.13, 9, 4, gradient(floor + H * 0.12, floor + H * 0.22, [[0, '#C3C0AA'], [1, '#DCD0B4']]));
+
+    drawShell(center + unit * 0.85, floor + H * 0.055, unit * 0.2, time);
+  }
+
+  function drawShell(x, y, r, time) {
+    const valve = (color, edge) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.25);
+      for (let i = 0; i <= 6; i++) {
+        const angle = Math.PI + (i / 6) * Math.PI;
+        const next = angle + Math.PI / 12;
+        ctx.quadraticCurveTo(Math.cos(next - Math.PI / 6) * r * 1.16, Math.sin(next - Math.PI / 6) * r * 1.1, Math.cos(angle) * r, Math.sin(angle) * r * 0.95);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 6; i++) {
+        const angle = Math.PI + (i / 6) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.2);
+        ctx.lineTo(Math.cos(angle) * r * 0.9, Math.sin(angle) * r * 0.85);
+        ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.translate(x, y);
+    valve('#E9D3C2', 'rgba(140,96,84,.35)');
+    ctx.fillStyle = '#C9A894';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.22, r * 1.02, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
+    glow.addColorStop(0, `rgba(255,250,236,${0.75 + 0.15 * Math.sin(time * 1.4)})`);
+    glow.addColorStop(1, 'rgba(255,250,236,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-r * 2, -r * 2, r * 4, r * 4);
+    ctx.fillStyle = '#FFFDF6';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBreath([hx, hy], water, time) {
+    for (let i = 0; i < 9; i++) {
+      const life = (time * 0.28 + i / 9) % 1;
+      const y = hy - 8 - life * H * 0.32;
+      if (y < water + 8) continue;
+      ctx.fillStyle = `rgba(236,252,252,${0.55 * (1 - life)})`;
+      ctx.beginPath();
+      ctx.arc(hx + Math.sin(life * 9 + i * 2) * 7, y, 1.2 + random(i + 3) * 2.6 * (0.5 + life), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Вверх девушка не отматывает прыжок, а всплывает: rise плавно меняется от 0 (вниз) до 1 (вверх)
+  let isRising = false;
+  let rise = 0;
+  let returnFade = 0;
+  let turn = 1;
+  let extreme = 0;
+
+  function updateDirection(goal, p, dt) {
+    if (isRising ? goal < extreme : goal > extreme) extreme = goal;
+    const isTurned = Math.abs(goal - extreme) > 0.008;
+    if (!isRising && isTurned) {
+      extreme = goal;
+      if (p > ENTRY + 0.01) {
+        isRising = true;
+        turn = heading(p) > 90 ? -1 : 1;
+      }
+    } else if (isRising && isTurned && p > ENTRY + 0.05) {
+      isRising = false;
+      extreme = goal;
+    }
+    rise = clamp(rise + (isRising ? dt : -dt) / 0.9);
+
+    // У самого верха страницы девушка снова на скале
+    if (isRising && (returnFade > 0 || p < 0.06)) returnFade = clamp(returnFade + dt / 0.6);
+    if (returnFade === 1) {
+      isRising = false;
+      rise = 0;
+      returnFade = 0;
+      extreme = goal;
+    }
+  }
+
+  // Наклон головы при спуске зависит от того, куда девушка смещается
+  const heading = (p) => 90 - clamp((track(layout.x, p + 0.015) - track(layout.x, p - 0.015)) * 900, -42, 42);
+
+  function drawGirl(water, p, time) {
+    const size = H * layout.body;
+    const x = W * track(layout.x, p);
+    const ground = water + H * layout.cliff - size * 0.5;
+
+    if (p <= ENTRY && !isRising) {
+      const at = p / ENTRY;
+      const k = clamp((at - 0.47) / 0.53);
+      const y = k > 0 ? water + (ground - water) * (1 - k * k) - Math.sin(k * Math.PI) * H * 0.09 : ground;
+      drawFigure(ctx, { x, y, size, pose: jumpPose(at, time), time });
+      return;
+    }
+
+    const floor = water + H * FLOOR;
+    const sit = track([[0.84, 0], [0.94, 1]], p);
+    const downY = water + (H * layout.swimY - water) * track([[ENTRY, 0], [0.4, 1]], p);
+    const upY = Math.max(downY, water + size * 0.27);
+    const bob = Math.sin(time * 0.9) * 5 * (1 - sit);
+    let y = downY + (upY - downY) * rise;
+    y = y + (floor + H * 0.035 - y) * sit + bob;
+
+    const down = blendPose(jumpPose(1, time), swimPose(heading(p), time), clamp((p - ENTRY) / 0.07));
+    const up = swimPose(turn > 0 ? -86 : 266, time);
+    const k = rise * rise * (3 - 2 * rise);
+    const pose = blendPose(blendPose(down, up, k), lotusPose(time), sit);
+    const head = drawFigure(ctx, { x: p < ENTRY ? W * track(layout.x, ENTRY) : x, y, size, pose, time, alpha: 1 - returnFade });
+    drawBreath(head, water, time);
+    if (returnFade > 0) drawFigure(ctx, { x: W * track(layout.x, 0), y: ground, size, pose: jumpPose(0, time), time, alpha: returnFade });
+  }
+
   function draw(p, time) {
     const water = H * track(waterline, p);
-    const size = H * layout.body * (1 + clamp((p - 0.3) / 0.4) * (W < 900 ? 0.75 : 0.9));
-    const x = W * track(layout.x, p);
-    const standing = water + H * layout.cliff - H * layout.body * 0.5;
-    const swimming = H * track(layout.screenY, p);
-    // В прыжке — дуга от края скалы до воды, дальше камера держит девушку в кадре
-    let y = standing;
-    if (p > 0.17 && p <= ENTRY) {
-      const k = (p - 0.17) / (ENTRY - 0.17);
-      const height = H * (layout.cliff - layout.body * 0.5);
-      y = water + height * (1 - k * k) - Math.sin(k * Math.PI) * H * 0.09;
-    } else if (p > ENTRY) {
-      const k = clamp((p - ENTRY) / (0.52 - ENTRY));
-      y = water + (swimming - water) * k;
-      if (k === 1) y = swimming;
-    }
-    if (p > 0.5) y += Math.sin(time * 0.9) * 6;
-
+    const entryX = W * track(layout.x, ENTRY);
     ctx.clearRect(0, 0, W, H);
     if (water > -40) drawSky(water, time);
     drawWater(water, p, time);
-    drawCliff(water, time);
-    drawBubbles(W * track(layout.x, ENTRY), water, p, time);
-    drawFigure(ctx, { x, y, size, p, time });
-    if (p > ENTRY) {
-      // Лёгкая дымка воды поверх фигуры
+    if (water > -H * 1.9) drawCliff(water, time);
+    drawSeabed(water, time);
+    if (!isRising) drawBubbles(entryX, water, p, time);
+    drawGirl(water, p, time);
+    if (p > ENTRY || isRising) {
+      // Дымка воды поверх фигуры: девушка на дальнем плане
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, Math.max(0, water), W, H);
       ctx.clip();
-      ctx.fillStyle = `rgba(30,116,142,${0.2 * clamp((p - ENTRY) / 0.1)})`;
+      ctx.fillStyle = `rgba(26,104,130,${0.2 * (isRising ? 1 : clamp((p - ENTRY) / 0.08)) * (1 - clamp((p - 0.8) / 0.12))})`;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
-    drawSplash(W * track(layout.x, ENTRY), water, p);
+    if (!isRising) drawSplash(entryX, water, p);
     drawSurface(water, time);
   }
 
   function updateSteps(p) {
     steps.forEach(({ el, from, to, shift }) => {
-      const enter = from <= 0 ? 1 : clamp((p - from) / 0.07);
-      const leave = to >= 1 ? 0 : clamp((p - to) / 0.07);
+      const enter = from <= 0 ? 1 : clamp((p - from) / 0.045);
+      const leave = to >= 1 ? 0 : clamp((p - to) / 0.045);
       const opacity = enter * (1 - leave);
       el.style.opacity = opacity;
       el.style.transform = `translateY(${(1 - enter) * shift * 1.6 - leave * shift * 2.4}px)`;
@@ -321,11 +515,15 @@ export function startDive(section) {
     });
   }
 
+  let last = 0;
   function tick(now) {
     frame = 0;
     const goal = target();
-    shown += (goal - shown) * 0.14;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    shown += (goal - shown) * (1 - Math.exp(-dt * 9));
     if (Math.abs(goal - shown) < 0.0004) shown = goal;
+    updateDirection(goal, shown, dt);
     draw(shown, now / 1000);
     updateSteps(shown);
     if (isVisible && !document.hidden) frame = requestAnimationFrame(tick);
@@ -346,5 +544,25 @@ export function startDive(section) {
 
   resize();
   shown = target();
+  extreme = shown;
   wake();
+
+  // «Сделать шаг» проигрывает прыжок. Любое действие посетителя останавливает прокрутку
+  section.querySelector('[data-dive-start]')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    const from = window.scrollY;
+    const top = section.offsetTop + (section.offsetHeight - window.innerHeight) * 0.44;
+    const duration = 4200;
+    let isStopped = false;
+    const stop = () => { isStopped = true; };
+    ['wheel', 'touchstart', 'keydown'].forEach((name) => window.addEventListener(name, stop, { once: true, passive: true }));
+    const started = performance.now();
+    const step = (now) => {
+      if (isStopped) return;
+      const k = clamp((now - started) / duration);
+      window.scrollTo({ top: from + (top - from) * (k * k * (3 - 2 * k)), behavior: 'instant' });
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }

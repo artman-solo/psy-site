@@ -3,41 +3,35 @@
 import { Image } from 'astro:assets';
 import portrait from '../assets/portrait.jpg';
 import { contacts } from '../data/site.js';
-import { pause, topics } from '../data/home.js';
+import { hero, depths } from '../data/home.js';
 ---
 <section class="dive" id="dive">
   <div class="stage">
     <canvas aria-hidden="true"></canvas>
 
-    <div class="step hero" data-from="0" data-to="0.1" data-shift="110">
+    <div class="step hero" data-from="0" data-to="0.075" data-shift="110">
       <div class="hero-text">
         <p class="eyebrow">Психолог для эмигрантов, онлайн</p>
         <h1>Наталья Силина</h1>
-        <p class="tagline">Бережная психотерапия для тех, кто ищет опору в эмиграции</p>
-        <p class="intro">Помогаю обрести устойчивость, прожить кризис адаптации и найти новые смыслы в условиях неопределенности.</p>
+        <p class="tagline">{hero.tagline}</p>
+        <p class="intro">{hero.intro}</p>
         <div class="actions">
           <a class="btn btn-dark" id="btn-hero-book" href={contacts.page}>Записаться на сессию</a>
-          <a class="link" href="#formats">Форматы и цены</a>
+          <a class="link" href="#depths" data-dive-start>Сделать шаг ↓</a>
         </div>
       </div>
       <Image class="portrait" src={portrait} alt="Психолог Наталья Силина" widths={[240, 480, 720]} sizes="(max-width: 899px) 110px, 340px" loading="eager" fetchpriority="high" />
     </div>
 
-    <div class="step pause" data-from="0.47" data-to="0.62">
-      <h2>{pause.title}</h2>
-      <p>{pause.text}</p>
-    </div>
-
-    <div class="step topics">
-      <h2 data-from="0.72" data-to="1">С чем я работаю</h2>
-      <ul>
-        {topics.map((topic, i) => (
-          <li data-from={0.76 + i * 0.05} data-to="1" data-shift={90 + i * 30}>
-            <h3>{topic.title}</h3>
-            <p>{topic.text}</p>
-          </li>
-        ))}
-      </ul>
+    <div id="depths">
+      {depths.map((depth) => (
+        <div class={`step depth ${depth.side}`} data-from={depth.from} data-to={depth.to}>
+          <p class="eyebrow">{depth.label}</p>
+          <h2>{depth.title}</h2>
+          <p class="thought">{depth.text}</p>
+          {depth.side === 'center' && <a class="btn btn-light" href={contacts.page}>Записаться на сессию</a>}
+        </div>
+      ))}
     </div>
   </div>
 </section>
@@ -61,21 +55,22 @@ import { pause, topics } from '../data/home.js';
   .link { border-color: var(--c-accent); }
   .portrait { flex: none; width: clamp(240px, 23vw, 340px); height: auto; aspect-ratio: 3 / 4; object-fit: cover; border: 6px solid rgba(255, 252, 245, .9); border-radius: 999px 999px 28px 28px; box-shadow: 0 24px 60px rgba(15, 42, 74, .22); }
 
-  .pause, .topics { color: #fff; }
-  .pause p { margin-top: 18px; font-size: clamp(19px, 1.6vw, 23px); }
-  .topics ul { display: grid; gap: 16px; margin-top: 28px; }
-  .topics li { padding: 22px 28px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 24px; background: rgba(8, 54, 78, .62); }
-  .topics li p { margin-top: 6px; line-height: 1.5; color: #E4F1F3; }
+  .depth { color: #fff; }
+  .depth .eyebrow { margin-bottom: 12px; letter-spacing: .12em; color: #CDEBEA; }
+  .thought { max-width: 520px; margin-top: 18px; font-size: clamp(19px, 1.6vw, 23px); line-height: 1.55; }
+  .depth .btn { margin-top: 26px; }
 
   /* Сцена закреплена на экране, пока прокручивается её высота */
-  .is-animated { height: 400vh; height: 400lvh; background: var(--sea-deep); }
+  .is-animated { height: 500vh; height: 500lvh; background: var(--sea-deep); }
   .is-animated .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
   .is-animated canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
   .is-animated .step { position: absolute; inset: 0; padding-bottom: 24px; }
   .is-animated .hero { padding-bottom: 16vh; padding-left: 29vw; background: none; }
-  .is-animated .pause { inset: 0 var(--gutter) 0 50%; display: flex; flex-direction: column; justify-content: center; padding-inline: 0; }
-  .is-animated .topics { inset: 0 var(--gutter) 0 48%; display: flex; flex-direction: column; justify-content: center; padding-inline: 0; pointer-events: none; }
-  .is-animated .topics ul { pointer-events: auto; }
+  .is-animated .depth { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding-block: 90px 24px; pointer-events: none; }
+  .is-animated .right { left: 50%; }
+  .is-animated .left { right: 50%; }
+  .is-animated .center { justify-content: flex-start; align-items: center; padding-top: 15vh; text-align: center; }
+  .depth .btn { pointer-events: auto; }
   .is-animated [data-from]:not([data-from="0"]) { visibility: hidden; }
 
   @media (max-width: 899px) {
@@ -86,24 +81,21 @@ import { pause, topics } from '../data/home.js';
     h1 { align-self: start; font-size: clamp(38px, 11vw, 64px); }
     .tagline, .actions { grid-column: 1 / -1; }
     .tagline { margin-top: 12px; font-size: 24px; }
-    .intro, .hero .link { display: none; }
-    .actions { margin-top: 12px; }
-    .is-animated .pause { inset: 0 var(--gutter); justify-content: flex-start; padding-top: 17vh; }
-    .is-animated .topics { inset: 0 var(--gutter); justify-content: flex-end; padding-bottom: 12vh; }
-    .topics ul { gap: 10px; margin-top: 16px; }
-    .topics li { padding: 14px 20px; border-radius: 20px; }
-    .topics h3 { font-size: 25px; }
-    .topics li p { margin-top: 2px; font-size: 16px; line-height: 1.4; }
+    .intro { display: none; }
+    .actions { margin-top: 12px; gap: 2px 20px; }
+    .is-animated .right, .is-animated .left { inset: 0; justify-content: flex-start; padding-top: 17vh; }
+    .is-animated .center { padding-top: 14vh; }
   }
   @media (max-width: 899px) and (max-height: 700px) {
     .portrait { width: 88px; }
     .tagline { margin-top: 6px; font-size: 21px; }
     .hero, .is-animated .hero { padding-top: 78px; }
-    .is-animated .topics { padding-bottom: 5vh; }
+    .hero .link { display: none; }
+    .is-animated .center { padding-top: 88px; }
   }
   @media (min-width: 900px) and (max-height: 720px) {
     .intro { display: none; }
     .portrait { width: 220px; }
-    .topics li { padding: 14px 24px; }
+    .is-animated .center { padding-top: 84px; }
   }
 </style>
