@@ -16,29 +16,54 @@ export function track(points, p) {
   return mix(from, to, ease((p - a) / (b - a)));
 }
 
-// Прыжок: at от 0 (стоит на скале) до 1 (входит в воду)
+// Плавная кривая через точки: без остановок в промежуточных ключах и без выбросов
+export function spline(points, p) {
+  const next = points.findIndex(([at]) => at >= p);
+  if (next === 0) return points[0][1];
+  if (next === -1) return points.at(-1)[1];
+  const slope = (i) => (points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]);
+  const tangent = (i) => {
+    if (i === 0 || i === points.length - 1) return 0;
+    const [a, b] = [slope(i - 1), slope(i)];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  };
+  const [a, from] = points[next - 1];
+  const [b, to] = points[next];
+  return hermite(from, to, tangent(next - 1) * (b - a), tangent(next) * (b - a), (p - a) / (b - a));
+}
+
+export function hermite(from, to, startSpeed, endSpeed, k) {
+  const k2 = k * k;
+  const k3 = k2 * k;
+  return (2 * k3 - 3 * k2 + 1) * from + (k3 - 2 * k2 + k) * startSpeed + (3 * k2 - 2 * k3) * to + (k3 - k2) * endSpeed;
+}
+
+// Прыжок: at от 0 (стоит на скале) до 1 (руки касаются воды), на LEAP носок отрывается от края
+export const LEAP = 0.36;
 const jump = [
-  { at: 0,    torso: -90, arm: 94,  fore: 88,  thigh: 90,  shin: 92,  far: 4 },
-  { at: 0.01, torso: -88, arm: 96,  fore: 90,  thigh: 90,  shin: 92,  far: 4 },
-  { at: 0.08, torso: -58, arm: 158, fore: 150, thigh: 48,  shin: 124, far: 6 },
-  { at: 0.17, torso: -52, arm: -30, fore: -38, thigh: 118, shin: 126, far: 12 },
-  { at: 0.5, torso: 2,   arm: 6,   fore: 2,   thigh: 176, shin: 184, far: 8 },
-  { at: 0.8, torso: 56,  arm: 60,  fore: 58,  thigh: 234, shin: 238, far: 4 },
-  { at: 1,    torso: 74,  arm: 76,  fore: 75,  thigh: 252, shin: 255, far: 3 },
+  { at: 0,    torso: -90, arm: 96,  fore: 90,  thigh: 90,  shin: 90,  foot: 0,   hair: 98,  far: 3 },
+  { at: 0.11, torso: -84, arm: 128, fore: 122, thigh: 78,  shin: 99,  foot: 0,   hair: 100, far: 3 },
+  { at: 0.22, torso: -60, arm: 168, fore: 162, thigh: 50,  shin: 127, foot: 0,   hair: 112, far: 4 },
+  { at: 0.3,  torso: -60, arm: 62,  fore: 50,  thigh: 80,  shin: 114, foot: 34,  hair: 122, far: 4 },
+  { at: LEAP, torso: -60, arm: -38, fore: -44, thigh: 114, shin: 118, foot: 84,  hair: 128, far: 4 },
+  { at: 0.5,  torso: -30, arm: -52, fore: -40, thigh: 158, shin: 163, foot: 168, hair: 148, far: 7 },
+  { at: 0.64, torso: 2,   arm: -32, fore: -18, thigh: 187, shin: 192, foot: 198, hair: 172, far: 6 },
+  { at: 0.82, torso: 38,  arm: 22,  fore: 27,  thigh: 219, shin: 223, foot: 229, hair: 212, far: 4 },
+  { at: 1,    torso: 66,  arm: 67,  fore: 67,  thigh: 245, shin: 247, foot: 252, hair: 240, far: 3 },
 ];
-const jumpTracks = Object.fromEntries(['torso', 'arm', 'fore', 'thigh', 'shin', 'far']
+const jumpTracks = Object.fromEntries(Object.keys(jump[0]).filter((key) => key !== 'at')
   .map((key) => [key, jump.map((pose) => [pose.at, pose[key]])]));
 
 export function jumpPose(at, time) {
-  const pose = Object.fromEntries(Object.entries(jumpTracks).map(([key, points]) => [key, track(points, at)]));
+  const pose = Object.fromEntries(Object.entries(jumpTracks).map(([key, points]) => [key, spline(points, at)]));
   const breath = Math.sin(time * 1.2) * 0.8;
   return {
-    torso: pose.torso + breath * 0.4,
+    torso: pose.torso + breath * 0.3,
     armA: pose.arm + breath, foreA: pose.fore + breath,
-    armB: pose.arm + pose.far + breath, foreB: pose.fore + pose.far + breath,
-    thighA: pose.thigh, shinA: pose.shin,
-    thighB: pose.thigh + pose.far, shinB: pose.shin + pose.far,
-    isStanding: at < 0.15, water: 0,
+    armB: pose.arm + pose.far * 2 + breath, foreB: pose.fore + pose.far * 2 + breath,
+    thighA: pose.thigh, shinA: pose.shin, footA: pose.foot,
+    thighB: pose.thigh + pose.far, shinB: pose.shin + pose.far * 0.3, footB: pose.foot,
+    hair: pose.hair, water: 0,
   };
 }
 
@@ -51,9 +76,38 @@ export function swimPose(heading, time) {
     torso: heading,
     armA: heading + 6 + stroke * 105, foreA: heading + 2 + stroke * 70,
     armB: heading - 6 - stroke * 105, foreB: heading - 2 - stroke * 70,
-    thighA: heading + 180 + kick, shinA: heading + 184 + kick * 1.5,
-    thighB: heading + 176 - kick, shinB: heading + 180 - kick * 1.5,
-    isStanding: false, water: 1,
+    thighA: heading + 180 + kick, shinA: heading + 184 + kick * 1.5, footA: heading + 192 + kick * 1.5,
+    thighB: heading + 176 - kick, shinB: heading + 180 - kick * 1.5, footB: heading + 188 - kick * 1.5,
+    hair: heading + 180, water: 1,
+  };
+}
+
+// Остановка на глубине: девушка парит почти горизонтально лицом к тексту
+export function hoverPose(heading, time) {
+  const side = Math.cos((heading * Math.PI) / 180);
+  const scull = Math.sin(time * 0.9) * 11;
+  const kick = Math.sin(time * 1.1) * 6;
+  return {
+    torso: heading - side * 5,
+    armA: heading + side * (34 + scull), foreA: heading + side * (8 + scull * 1.3),
+    armB: heading + side * (58 - scull), foreB: heading + side * (26 - scull * 1.2),
+    thighA: heading + 180 - side * (15 + kick), shinA: heading + 180 + side * (9 - kick), footA: heading + 180 + side * 16,
+    thighB: heading + 180 - side * (4 - kick), shinB: heading + 180 + side * (20 + kick), footB: heading + 180 + side * 28,
+    hair: heading + 180 + side * 24, water: 1,
+  };
+}
+
+// Остановка при всплытии: держится вертикально, разводя руки. base — угол «вверх»
+export function treadPose(base, time) {
+  const scull = Math.sin(time * 1.1) * 13;
+  const kick = Math.sin(time * 1.3) * 9;
+  return {
+    torso: base,
+    armA: base + 104 + scull, foreA: base + 82 + scull * 1.5,
+    armB: base - 104 - scull, foreB: base - 82 - scull * 1.5,
+    thighA: base + 172 + kick, shinA: base + 188 + kick, footA: base + 184 + kick,
+    thighB: base + 186 - kick, shinB: base + 194 - kick, footB: base + 190 - kick,
+    hair: base + 180, water: 1,
   };
 }
 
@@ -64,15 +118,15 @@ export function lotusPose(time) {
     torso: -90,
     armA: 126 + breath, foreA: 112,
     armB: 54 - breath, foreB: 68,
-    thighA: 168, shinA: 18,
-    thighB: 12, shinB: 162,
-    isStanding: false, water: 1,
+    thighA: 168, shinA: 18, footA: 28,
+    thighB: 12, shinB: 162, footB: 172,
+    hair: 90, water: 1,
   };
 }
 
 export function blendPose(a, b, k) {
   const pose = {};
-  for (const key of Object.keys(a)) pose[key] = typeof a[key] === 'number' ? mix(a[key], b[key], k) : (k < 0.5 ? a : b)[key];
+  for (const key of Object.keys(a)) pose[key] = mix(a[key], b[key], k);
   return pose;
 }
 
@@ -80,6 +134,12 @@ const move = ([x, y], angle, length) => {
   const rad = (angle * Math.PI) / 180;
   return [x + Math.cos(rad) * length, y + Math.sin(rad) * length];
 };
+
+// Таз при ноге, стоящей носком в точке toe: присед и толчок идут от опоры, стопа не скользит
+export function plantedHip(pose, toe, size) {
+  const ankle = move(toe, pose.footA, -size * 0.07);
+  return move(move(ankle, pose.shinA, -size * 0.23), pose.thighA, -size * 0.25);
+}
 
 // Сужающаяся форма между двумя окружностями
 function limb(ctx, [x1, y1], r1, [x2, y2], r2, color) {
@@ -101,12 +161,12 @@ export function drawFigure(ctx, { x, y, size: s, pose, time, alpha = 1 }) {
   const neck = move(hip, torso, s * 0.3);
   const head = move(neck, torso, s * 0.085);
 
-  const leg = (thigh, shin, color) => {
+  const leg = (thigh, shin, foot, color) => {
     const knee = move(hip, thigh, s * 0.25);
     const ankle = move(knee, shin, s * 0.23);
     limb(ctx, hip, s * 0.052, knee, s * 0.034, color);
     limb(ctx, knee, s * 0.034, ankle, s * 0.018, color);
-    limb(ctx, ankle, s * 0.018, move(ankle, pose.isStanding ? 8 : shin + 10, s * 0.07), s * 0.009, color);
+    limb(ctx, ankle, s * 0.018, move(ankle, foot, s * 0.07), s * 0.009, color);
   };
   const arm = (upper, fore, color) => {
     const elbow = move(chest, upper, s * 0.155);
@@ -119,11 +179,11 @@ export function drawFigure(ctx, { x, y, size: s, pose, time, alpha = 1 }) {
   ctx.save();
   ctx.globalAlpha = alpha;
   arm(pose.armB, pose.foreB, SKIN_FAR);
-  leg(pose.thighB, pose.shinB, SKIN_FAR);
-  leg(pose.thighA, pose.shinA, SKIN);
+  leg(pose.thighB, pose.shinB, pose.footB, SKIN_FAR);
+  leg(pose.thighA, pose.shinA, pose.footA, SKIN);
 
   // Волосы тянутся против движения, в воде плывут
-  const back = pose.isStanding ? 100 : torso + 180;
+  const back = pose.hair;
   const length = s * (0.16 + 0.08 * water);
   const tip = move(head, back + Math.sin(time * 1.6) * (4 + 14 * water), length);
   const bend = move(head, back + 26 + Math.sin(time * 1.6 + 1) * 10 * water, length * 0.6);

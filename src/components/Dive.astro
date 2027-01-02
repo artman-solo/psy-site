@@ -103,8 +103,8 @@ const experience = new Date().getFullYear() - startYear;
   .links { display: flex; flex-wrap: wrap; gap: 4px 30px; }
   .more { margin-top: 14px; }
 
-  /* Сцена закреплена на экране, пока прокручивается её высота */
-  .is-animated { height: 540vh; height: 540lvh; background: var(--sea-deep); }
+  /* Сцена закреплена на экране: прокрутка выбирает одну из семи остановок */
+  .is-animated { height: 520vh; height: 520lvh; background: var(--sea-deep); }
   .is-animated .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; }
   .is-animated canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
   .is-animated .step { position: absolute; inset: 0; padding-bottom: 24px; }

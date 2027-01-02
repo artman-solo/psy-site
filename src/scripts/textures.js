@@ -45,25 +45,36 @@ function paint(width, height, color) {
 const mix = (a, b, k) => a.map((value, i) => value + (b[i] - value) * k);
 const clamp = (value) => Math.min(1, Math.max(0, value));
 
-// Рельеф камня освещён справа, со стороны солнца
-export function createRock(width, height) {
-  const relief = new Float32Array((width + 2) * (height + 2));
-  for (let y = 0; y < height + 2; y++) {
-    for (let x = 0; x < width + 2; x++) {
-      // Пласты с уступами, поперёк них редкие трещины
-      const bend = layered(x * 0.007, y * 0.006, 3) * 5;
-      const level = y * 0.021 + x * 0.004 + bend;
-      const step = level - Math.floor(level);
-      const ledge = Math.min(step * 1.5, (1 - step) * 3.6, 1) * 0.3;
-      const facets = Math.abs(layered(x * 0.014 + Math.floor(level) * 3.7, y * 0.01, 2) - 0.37) * 0.9;
-      relief[y * (width + 2) + x] = ledge + facets + layered(x * 0.05, y * 0.06, 4) * 0.42;
+// Ближайший скол: номер грани, смещение от центра и расстояние до соседней грани
+function facet(x, y, seed) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let best = [9, 0, 0, 0];
+  let second = 9;
+  for (let cy = iy - 1; cy <= iy + 1; cy++) {
+    for (let cx = ix - 1; cx <= ix + 1; cx++) {
+      const dx = x - cx - hash(cx + seed, cy);
+      const dy = y - cy - hash(cx, cy + seed);
+      const distance = Math.abs(dx) + Math.abs(dy) * 0.8;
+      if (distance < best[0]) {
+        second = best[0];
+        best = [distance, hash(cx * 7 + seed, cy * 13), dx, dy];
+      } else if (distance < second) second = distance;
     }
   }
-  const at = (x, y) => relief[y * (width + 2) + x];
+  return [best[1], best[2], best[3], second - best[0]];
+}
+
+// Гранёный камень: крупные и мелкие сколы, свет справа, со стороны солнца
+export function createRock(width, height) {
   return paint(width, height, (x, y) => {
-    const slope = (at(x, y + 1) - at(x + 2, y + 1)) * 3.2 + (at(x + 1, y + 2) - at(x + 1, y)) * 2.6;
-    const light = clamp(0.5 + slope * 0.9 + (at(x + 1, y + 1) - 0.5) * 0.55);
-    const color = light < 0.5 ? mix([84, 68, 64], [176, 144, 112], light * 2) : mix([176, 144, 112], [246, 224, 188], light * 2 - 1);
+    const wx = x + layered(x * 0.03, y * 0.03, 3) * 16;
+    const wy = y + layered(x * 0.03 + 9, y * 0.03, 3) * 16;
+    const [big, bx, by, bigEdge] = facet((wx + wy * 0.3) / 62, (wy - wx * 0.22) / 104, 3);
+    const [small, sx, , smallEdge] = facet((wx - wy * 0.25) / 21, (wy + wx * 0.3) / 34, 11);
+    const crack = clamp(1 - bigEdge / 0.07) * 0.3 + clamp(1 - smallEdge / 0.08) * 0.1;
+    const light = clamp(0.47 + (big - 0.5) * 0.56 + bx * 0.16 - by * 0.14 + (small - 0.5) * 0.24 + sx * 0.06 + (layered(x * 0.09, y * 0.09, 3) - 0.44) * 0.3 - crack);
+    const color = light < 0.5 ? mix([66, 62, 72], [158, 142, 130], light * 2) : mix([158, 142, 130], [244, 226, 198], light * 2 - 1);
     return [...color, 255];
   });
 }
